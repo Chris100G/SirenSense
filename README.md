@@ -56,7 +56,15 @@ Both are four-second, 16 kHz mono synthetic examples, not real emergency recordi
 
 5. Run [notebook 02](notebooks/02_quantization_benchmark.ipynb) for Float32, Float16, and representative-calibrated Full INT8 TFLite exports and held-out comparisons. Run [notebook 03](notebooks/03_architecture_and_threshold_optimization.ipynb) for validation-fold threshold selection and architecture-size/latency/recall comparisons. Fold 10 is reserved for final evaluation and must not be used to select architectures or thresholds.
 
-Training uses one deterministic one-second crop per clip. Labels are binary: UrbanSound8K `classID == 8` is siren; all other classes are not-siren. The browser and training script share the same 16 kHz mono, one-second, 64 × 64 log-mel feature contract. Trained Keras weights and measured results may be published; the dataset is never included in the repository.
+Training uses one deterministic one-second crop per clip. Labels are binary: UrbanSound8K `classID == 8` is siren; all other classes are not-siren. A decision threshold is selected by F1 on fold 9 and then fixed for fold-10 reporting; the Detector uses this per-model threshold unless the user explicitly changes the threshold control. The browser and training script share the same 16 kHz mono, one-second, 64 × 64 log-mel feature contract. Trained Keras weights and measured results may be published; the dataset is never included in the repository.
+
+The current trained model results are from the same held-out fold 10 (837 clips; 83 sirens). They illustrate the sensitivity/false-alert trade-off and are not safety claims:
+
+| Model | Fold-9 threshold | Accuracy | Siren precision | Siren recall | F1 | Confusion matrix (TN, FP / FN, TP) |
+|---|---:|---:|---:|---:|---:|---|
+| Baseline CNN | 0.53 | 92.8% | 76.7% | 39.8% | 52.4% | 744, 10 / 50, 33 |
+| Compact CNN | 0.20 | 86.0% | 38.7% | 69.9% | 49.8% | 662, 92 / 25, 58 |
+| DS-CNN | 0.40 | 72.2% | 20.5% | 62.7% | 30.9% | 552, 202 / 31, 52 |
 
 The converter quantizes model weights; browser features and activations remain floating point. The target model size is below 2–5 MB but depends on converter output; inspect generated artifacts. Quantization alone is not evidence that the model is accurate or safe. Review precision, recall, false alarms, class balance, and performance on siren recordings not represented by this dataset before drawing conclusions. Training on UrbanSound8K does not establish real-world driving performance.
 
@@ -66,13 +74,21 @@ To re-evaluate a saved Keras model independently:
 python training/evaluate.py --model model/exports/baseline_cnn/sirensense_baseline_cnn.h5 --dataset C:\datasets\UrbanSound8K
 ```
 
-For TFLite exports, representative samples are taken from training folds 1–8 and held-out metrics from fold 10. This also reports input/output tensor types, quantization scale and zero point, model size, prediction comparison and inference timing. Full INT8 is only produced when calibration data is supplied:
+For TFLite exports, representative samples are taken from training folds 1–8, a decision threshold is selected on fold 9, and held-out metrics are calculated on fold 10. The report also includes input/output tensor types, quantization scale and zero point, model size, prediction comparison and inference timing. Full INT8 is only produced when calibration data is supplied:
 
 ```powershell
 python training/export_tflite.py --model model/exports/baseline_cnn/sirensense_baseline_cnn.h5 --dataset C:\datasets\UrbanSound8K --output model/tflite/baseline_cnn
 ```
 
 This exports Float32 and Float16 and attempts full-INT8 with integer input/output and representative calibration. Unsupported operators or conversion failures stop the command rather than reporting a successful Full-INT8 artifact. A completed run writes `model/tflite/<architecture>/validation.json` with model bytes, tensor types/scales, fold-10 metrics and measured inference timing; tensor-arena bytes remain unavailable unless measured by an embedded runtime. TFLite models are embedded-runtime artifacts; the browser Model Lab currently loads only validated TensorFlow.js models because this site does not include a TFLite Web runtime.
+
+Measured baseline-CNN quantization results on fold 10 (threshold 0.53; latency measured on this Windows host and not representative of mobile/ESP32):
+
+| TFLite format | File size | Input / output | Accuracy | Siren precision | Siren recall | F1 | Mean inference |
+|---|---:|---|---:|---:|---:|---:|---:|
+| Float32 | 9,976 bytes | float32 / float32 | 92.8% | 76.7% | 39.8% | 52.4% | 0.203 ms |
+| Float16 | 8,140 bytes | float32 / float32 | 92.8% | 76.7% | 39.8% | 52.4% | 0.204 ms |
+| Full INT8 | 6,568 bytes | int8 / int8 | 93.0% | 77.3% | 41.0% | 53.5% | 0.226 ms |
 
 Without a trained `model.json`, the app runs an experimental tone-sweep signal-processing fallback so the microphone and audio-demo flows can be exercised without model setup. It is not a trained siren classifier, may miss sirens or trigger on other tonal sounds, and its displayed pattern score is not a probability. It must not be used for driving decisions. The UI clearly identifies this fallback; an installed trained model takes precedence and uses TensorFlow.js, loaded only when needed.
 

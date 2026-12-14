@@ -43,6 +43,7 @@
       ['Architecture', item.architecture || 'Not recorded'],
       ['Input', '16 kHz mono · 1 s · 64 × 64 log-Mel'],
       ['Quantization', item.quantization || 'Not recorded'],
+      ['Validation-selected alert threshold', percentage(item.decision_threshold)],
       ['Export size', sizeText(item.model_size_bytes)],
       ['Accuracy', percentage(metrics.accuracy)],
       ['Siren precision / recall / F1', [
@@ -256,16 +257,28 @@
     var bestIndex = probabilities.reduce(function (best, value, index) {
       return value > probabilities[best] ? index : best;
     }, 0);
+    var sirenIndex = record.metadata.class_labels.indexOf('siren');
+    var notSirenIndex = record.metadata.class_labels.indexOf('not_siren');
+    var decisionThreshold = Number.isFinite(record.metadata.decision_threshold)
+      ? record.metadata.decision_threshold
+      : 0.5;
+    if (sirenIndex >= 0 && notSirenIndex >= 0) {
+      bestIndex = probabilities[sirenIndex] >= decisionThreshold ? sirenIndex : notSirenIndex;
+    }
     return {
       label: record.metadata.class_labels[bestIndex],
       confidence: probabilities[bestIndex],
+      siren_probability: probabilities[sirenIndex],
+      decision_threshold: decisionThreshold,
       latency_ms: totalLatency / windows.length
     };
   }
 
   function presentPrediction(modelName, result) {
     return modelName + ': ' + result.label + ' (' + (result.confidence * 100).toFixed(1) +
-      '% confidence), mean inference ' + result.latency_ms.toFixed(2) + ' ms per window.';
+      '% confidence, siren probability ' + (result.siren_probability * 100).toFixed(1) +
+      '%, threshold ' + (result.decision_threshold * 100).toFixed(0) +
+      '%), mean inference ' + result.latency_ms.toFixed(2) + ' ms per window.';
   }
 
   async function testActiveModel(compare) {

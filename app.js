@@ -32,7 +32,9 @@
   var lastAlertAt = 0;
   var ALERT_COOLDOWN_MS = 5000;
   var inferenceBusy = false;
-  var settings = { threshold: 0.75, vibration: true, pattern: 'triple', intensity: false };
+  var DEFAULT_THRESHOLD = 0.75;
+  var thresholdCustomized = false;
+  var settings = { threshold: DEFAULT_THRESHOLD, vibration: true, pattern: 'triple', intensity: false };
 
   var $ = function (id) { return document.getElementById(id); };
   var canvas = $('visualizer');
@@ -76,7 +78,12 @@
   function loadSettings() {
     try {
       var saved = JSON.parse(localStorage.getItem('sirensense-settings') || '{}');
-      if (typeof saved.threshold === 'number') settings.threshold = Math.max(0.5, Math.min(0.95, saved.threshold));
+      if (typeof saved.threshold === 'number') {
+        settings.threshold = Math.max(0.05, Math.min(0.95, saved.threshold));
+        thresholdCustomized = typeof saved.threshold_customized === 'boolean'
+          ? saved.threshold_customized
+          : saved.threshold !== DEFAULT_THRESHOLD;
+      }
       settings.vibration = saved.vibration !== false;
       settings.pattern = saved.pattern === 'pulse' ? 'pulse' : 'triple';
       settings.intensity = saved.intensity === true;
@@ -96,7 +103,8 @@
     try {
       localStorage.setItem('sirensense-settings', JSON.stringify({
         threshold: settings.threshold, vibration: settings.vibration, pattern: settings.pattern,
-        intensity: settings.intensity, theme: document.body.classList.contains('light-theme') ? 'light' : 'dark'
+        intensity: settings.intensity, threshold_customized: thresholdCustomized,
+        theme: document.body.classList.contains('light-theme') ? 'light' : 'dark'
       }));
     } catch (error) {
       console.warn('SirenSense settings could not be saved.', error);
@@ -105,6 +113,12 @@
   function updateThemeLabel() {
     var isLight = document.body.classList.contains('light-theme');
     $('theme-toggle').setAttribute('aria-label', isLight ? 'Switch to dark theme' : 'Switch to light theme');
+  }
+  function applyModelThreshold(metadata) {
+    if (thresholdCustomized || !metadata || !Number.isFinite(metadata.decision_threshold)) return;
+    settings.threshold = Math.max(0.05, Math.min(0.95, metadata.decision_threshold));
+    $('threshold').value = Math.round(settings.threshold * 100);
+    $('threshold-value').textContent = Math.round(settings.threshold * 100) + '%';
   }
   function initializeAboutTheme() {
     try {
@@ -151,6 +165,7 @@
           var selectedRecord = await window.SirenSenseModelRuntime.loadModel(selectedModelId);
           model = selectedRecord.model;
           activeModelMetadata = selectedRecord.metadata;
+          applyModelThreshold(activeModelMetadata);
           detectorMode = 'model';
           $('confidence-label').textContent = 'SIREN CONFIDENCE';
           setStatus('ready', 'Model ready');
@@ -587,6 +602,7 @@
     $('dismiss-alert').addEventListener('click', clearAlert);
     $('threshold').addEventListener('input', function (event) {
       settings.threshold = Number(event.target.value) / 100;
+      thresholdCustomized = true;
       $('threshold-value').textContent = event.target.value + '%';
       saveSettings();
     });
