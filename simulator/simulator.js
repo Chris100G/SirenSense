@@ -366,16 +366,33 @@
   async function loadModels() {
     try {
       loadedModels = await runtime.getAvailableModels();
+      var catalog = await runtime.getCatalog();
       loadedModels.forEach(function (item) {
         var option = document.createElement('option');
         option.value = item.id;
         option.textContent = item.name;
         modelSelect.appendChild(option);
       });
+      var unavailable = catalog.filter(function (item) {
+        return !loadedModels.some(function (model) { return model.id === item.id; });
+      });
+      if (unavailable.length) {
+        var group = document.createElement('optgroup');
+        group.label = 'Unavailable targets · not trained/exported';
+        unavailable.forEach(function (item) {
+          var option = document.createElement('option');
+          option.value = item.id;
+          option.disabled = true;
+          option.textContent = item.name + ' — unavailable';
+          option.title = item.reason;
+          group.appendChild(option);
+        });
+        modelSelect.appendChild(group);
+      }
       var savedId = localStorage.getItem('sirensense-active-model');
       if (loadedModels.some(function (item) { return item.id === savedId; })) modelSelect.value = savedId;
       if (!loadedModels.length) {
-        resultElement.textContent = 'Demonstration scenario only. No validated browser model is registered; no prediction or confidence is fabricated.';
+        resultElement.textContent = 'Demonstration scenario only. The disabled selector entries are unavailable targets; no trained browser model is installed and no prediction or confidence is fabricated.';
       } else {
         var selected = loadedModels.find(function (item) { return item.id === modelSelect.value; }) || loadedModels[0];
         modelSelect.value = selected.id;
