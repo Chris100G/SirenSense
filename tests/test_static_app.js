@@ -36,11 +36,13 @@ assert(lab.includes('sirensense-active-model') && lab.includes('runtime.loadMode
   'Model Lab must persist the active model and load a second model for comparison');
 assert(simulator.includes('canvas.addEventListener(\'pointermove\'') && simulator.includes('sim-next'), '3D workflow must support camera rotation and guided steps');
 assert(simulator.includes('ACTUAL BROWSER INFERENCE'), 'Simulator must distinguish real inference from simulation');
-assert(worker.includes('sirensense-v2-2026-12-14-r4'), 'Updated app-shell cache version missing');
+assert(worker.includes('sirensense-v2-2026-12-15-r5'), 'Updated app-shell cache version missing');
 assert(Array.isArray(registry.models), 'Model registry has invalid models field');
 assert(Array.isArray(registry.catalog) && registry.catalog.length >= 6, 'Unavailable model target catalog missing');
 assert(training.includes('def build_model(architecture') && training.includes('"ds_cnn"'),
   'Trainable architecture variants are missing');
+assert(training.includes('args.architecture == "all"'),
+  'One-pass export for all browser architectures is missing');
 assert(index.includes('samples/synthetic-siren-like-sweep.wav') &&
   index.includes('samples/synthetic-ambient-noise.wav'), 'Downloadable sample audio links missing');
 assert(lab.includes('model-catalog') && lab.includes('No trained browser model is installed'),

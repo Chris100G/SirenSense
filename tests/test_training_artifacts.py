@@ -9,9 +9,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TRAINING_FILES = [
+    ROOT / "training" / "runtime.py",
     ROOT / "training" / "train.py",
     ROOT / "training" / "evaluate.py",
     ROOT / "training" / "export_tflite.py",
+    ROOT / "training" / "export_tfjs_models.py",
 ]
 NOTEBOOK_FILES = [
     ROOT / "notebooks" / "01_train_and_evaluate.ipynb",
