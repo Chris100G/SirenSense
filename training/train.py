@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train and export a small binary siren classifier for SirenSense.
+"""Train and export a compact binary siren classifier for SirenSense.
 
 Install training/requirements.txt, then provide an extracted UrbanSound8K
 directory containing metadata/UrbanSound8K.csv and audio/foldN/*.wav.
@@ -138,20 +138,45 @@ def extract_examples(dataset: Path, rows: list[dict[str, str]], folds: set[int],
     return x, y
 
 
-def build_model() -> tf.keras.Model:
+def build_model(architecture: str = "baseline_cnn") -> tf.keras.Model:
     inputs = tf.keras.Input(shape=(FRAMES, MELS, 1), name="log_mel")
-    x = tf.keras.layers.Conv2D(8, 3, padding="same", use_bias=False)(inputs)
-    x = tf.keras.layers.BatchNormalization()(x)
-    x = tf.keras.layers.ReLU()(x)
-    x = tf.keras.layers.MaxPooling2D(2)(x)
-    x = tf.keras.layers.Conv2D(16, 3, padding="same", use_bias=False)(x)
-    x = tf.keras.layers.BatchNormalization()(x)
-    x = tf.keras.layers.ReLU()(x)
-    x = tf.keras.layers.MaxPooling2D(2)(x)
+    if architecture == "baseline_cnn":
+        x = tf.keras.layers.Conv2D(8, 3, padding="same", use_bias=False)(inputs)
+        x = tf.keras.layers.BatchNormalization()(x)
+        x = tf.keras.layers.ReLU()(x)
+        x = tf.keras.layers.MaxPooling2D(2)(x)
+        x = tf.keras.layers.Conv2D(16, 3, padding="same", use_bias=False)(x)
+        x = tf.keras.layers.BatchNormalization()(x)
+        x = tf.keras.layers.ReLU()(x)
+        x = tf.keras.layers.MaxPooling2D(2)(x)
+        dense_units = 16
+        model_name = "sirensense_baseline_cnn"
+    elif architecture == "compact_cnn":
+        x = tf.keras.layers.Conv2D(4, 3, strides=2, padding="same", use_bias=False)(inputs)
+        x = tf.keras.layers.BatchNormalization()(x)
+        x = tf.keras.layers.ReLU()(x)
+        x = tf.keras.layers.Conv2D(8, 3, strides=2, padding="same", use_bias=False)(x)
+        x = tf.keras.layers.BatchNormalization()(x)
+        x = tf.keras.layers.ReLU()(x)
+        dense_units = 8
+        model_name = "sirensense_compact_cnn"
+    elif architecture == "ds_cnn":
+        x = tf.keras.layers.SeparableConv2D(8, 3, padding="same", use_bias=False)(inputs)
+        x = tf.keras.layers.BatchNormalization()(x)
+        x = tf.keras.layers.ReLU()(x)
+        x = tf.keras.layers.MaxPooling2D(2)(x)
+        x = tf.keras.layers.SeparableConv2D(12, 3, padding="same", use_bias=False)(x)
+        x = tf.keras.layers.BatchNormalization()(x)
+        x = tf.keras.layers.ReLU()(x)
+        x = tf.keras.layers.MaxPooling2D(2)(x)
+        dense_units = 12
+        model_name = "sirensense_ds_cnn"
+    else:
+        raise ValueError(f"Unknown architecture: {architecture}")
     x = tf.keras.layers.GlobalAveragePooling2D()(x)
-    x = tf.keras.layers.Dense(16, activation="relu")(x)
+    x = tf.keras.layers.Dense(dense_units, activation="relu")(x)
     outputs = tf.keras.layers.Dense(2, activation="softmax", name="probabilities")(x)
-    return tf.keras.Model(inputs, outputs, name="sirensense_small_cnn")
+    return tf.keras.Model(inputs, outputs, name=model_name)
 
 
 def siren_recall(y_true, y_pred):
@@ -215,7 +240,14 @@ def verify_tfjs_export(output: Path) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True, help="Extracted UrbanSound8K root")
-    parser.add_argument("--output", type=Path, default=Path("model"), help="TensorFlow.js output folder")
+    parser.add_argument(
+        "--architecture", choices=("baseline_cnn", "compact_cnn", "ds_cnn"),
+        default="baseline_cnn", help="CNN architecture to train",
+    )
+    parser.add_argument(
+        "--output", type=Path, default=None,
+        help="TensorFlow.js output folder (defaults to model/exports/<architecture>)",
+    )
     parser.add_argument("--epochs", type=int, default=25)
     parser.add_argument("--batch-size", type=int, default=64)
     args = parser.parse_args()
@@ -234,7 +266,7 @@ def main() -> None:
     if np.any(counts == 0):
         raise ValueError("Training folds must contain both siren and non-siren examples.")
     class_weight = {label: len(train_y) / (2.0 * int(count)) for label, count in enumerate(counts)}
-    model = build_model()
+    model = build_model(args.architecture)
     model.compile(
         optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
         loss="sparse_categorical_crossentropy",
@@ -269,14 +301,14 @@ def main() -> None:
     test_metrics["evaluation_split"] = "UrbanSound8K fold 10 (held-out test)"
     print("Held-out fold 10 report:", json.dumps(test_metrics, indent=2))
 
-    output = args.output.resolve()
     project_root = Path(__file__).resolve().parents[1]
+    output = (args.output or project_root / "model" / "exports" / args.architecture).resolve()
     try:
         model_url = "./" + output.relative_to(project_root).as_posix() + "/model.json"
     except ValueError as error:
         raise ValueError("Choose --output inside the SirenSense repository so model paths work on GitHub Pages.") from error
     output.mkdir(parents=True, exist_ok=True)
-    keras_path = output / "sirensense.h5"
+    keras_path = output / f"sirensense_{args.architecture}.h5"
     model.save(keras_path, include_optimizer=False)
     converter = shutil.which("tensorflowjs_converter")
     if converter is None:
@@ -292,12 +324,18 @@ def main() -> None:
     print("Exporting quantized TensorFlow.js model:", " ".join(command))
     subprocess.run(command, check=True)
     model_size_bytes = verify_tfjs_export(output)
+    registry_id = args.architecture.replace("_", "-") + "-tfjs"
+    architecture_names = {
+        "baseline_cnn": "Baseline CNN (two convolution blocks)",
+        "compact_cnn": "Compact CNN (4/8 channels)",
+        "ds_cnn": "DS-CNN (depthwise-separable convolutions)",
+    }
     registry = {
         "schema_version": 1,
         "models": [{
-            "id": "baseline-cnn-tfjs",
-            "name": "Baseline CNN — TensorFlow.js",
-            "architecture": "Compact 2-block CNN",
+            "id": registry_id,
+            "name": architecture_names[args.architecture] + " — TensorFlow.js",
+            "architecture": architecture_names[args.architecture],
             "runtime": "tfjs_layers",
             "url": model_url,
             "validated": True,
@@ -319,8 +357,10 @@ def main() -> None:
         existing_registry = json.loads(registry_path.read_text(encoding="utf-8"))
         if not isinstance(existing_registry.get("models"), list):
             raise ValueError(f"Existing model registry is invalid: {registry_path}")
+        if isinstance(existing_registry.get("catalog"), list):
+            registry["catalog"] = existing_registry["catalog"]
         registry["models"] = [
-            item for item in existing_registry["models"] if item.get("id") != "baseline-cnn-tfjs"
+            item for item in existing_registry["models"] if item.get("id") != registry_id
         ] + registry["models"]
     registry_path.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
     print(f"Model exported and artifact/shard structure validated: {output} ({model_size_bytes} bytes).")
