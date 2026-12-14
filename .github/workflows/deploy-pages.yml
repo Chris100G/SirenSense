@@ -18,6 +18,28 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Detect trained Keras models
+        id: trained-models
+        shell: bash
+        run: |
+          if compgen -G "model/exports/*/sirensense_*.h5" > /dev/null; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Set up Python for browser model export
+        if: steps.trained-models.outputs.present == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: training/requirements-tfjs.txt
+      - name: Install TensorFlow.js converter
+        if: steps.trained-models.outputs.present == 'true'
+        run: python -m pip install -r training/requirements-tfjs.txt
+      - name: Export browser models and update deployment registry
+        if: steps.trained-models.outputs.present == 'true'
+        run: python training/export_tfjs_models.py
       - name: Validate static application
         run: node tests/test_static_app.js && node tests/test_model_runtime.js && python3 tests/test_training_artifacts.py
       - name: Configure GitHub Pages
