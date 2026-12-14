@@ -29,14 +29,19 @@ assert(index.includes('lab.html'), 'Model Laboratory navigation missing');
 assert(index.includes('simulator.html'), 'Simulator navigation missing');
 assert(index.includes('model-runtime.js'), 'Shared model runtime is not loaded by the detector');
 assert(app.includes('16000') && app.includes('WINDOW_SAMPLES'), '16 kHz feature contract missing');
+assert(app.includes('applyModelThreshold') && app.includes('threshold_customized') &&
+  index.includes('id="threshold" type="range" min="5"'),
+  'Validation-selected model threshold must be applied unless the user customized it');
 assert(runtime.includes("item.class_labels[1] === 'siren'") && app.includes('values[1]'),
   'Siren class order must be validated and consumed at index one');
 assert(runtime.includes('loadModel: loadModel') && runtime.includes('predict: predict'), 'Runtime must load and infer with real models');
 assert(lab.includes('sirensense-active-model') && lab.includes('runtime.loadModel(secondId)'),
   'Model Lab must persist the active model and load a second model for comparison');
+assert(lab.includes('decision_threshold') && lab.includes('siren_probability'),
+  'Model Lab predictions must use and display each model decision threshold');
 assert(simulator.includes('canvas.addEventListener(\'pointermove\'') && simulator.includes('sim-next'), '3D workflow must support camera rotation and guided steps');
 assert(simulator.includes('ACTUAL BROWSER INFERENCE'), 'Simulator must distinguish real inference from simulation');
-assert(worker.includes('sirensense-v2-2026-12-15-r5'), 'Updated app-shell cache version missing');
+assert(worker.includes('sirensense-v2-2026-12-15-r6'), 'Updated app-shell cache version missing');
 assert(Array.isArray(registry.models), 'Model registry has invalid models field');
 assert(Array.isArray(registry.catalog) && registry.catalog.length >= 6, 'Unavailable model target catalog missing');
 assert(training.includes('def build_model(architecture') && training.includes('"ds_cnn"'),
