@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+/data/
+results/
+model/*.h5
+model/sirensense.h5
+model/exports/**/*.h5
+!model/exports/*/sirensense_*.h5

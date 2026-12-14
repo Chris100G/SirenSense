@@ -1,6 +1,6 @@
 'use strict';
 
-var CACHE_NAME = 'sirensense-v2-2026-12-14-r4';
+var CACHE_NAME = 'sirensense-v2-2026-12-15-r5';
 var APP_SHELL = [
   './',
   './index.html',

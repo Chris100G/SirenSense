@@ -24,16 +24,18 @@ The Detector page provides two downloadable WAV fixtures for trying its audio up
 - [Synthetic siren-like sweep](samples/synthetic-siren-like-sweep.wav)
 - [Synthetic ambient noise](samples/synthetic-ambient-noise.wav)
 
-Both are four-second, 16 kHz mono synthetic examples, not real emergency recordings or evaluation data. Choose a clip on the Detector page and select it for local analysis. No trained models are registered, so the current deployment uses the experimental tone-sweep fallback; its score is not a probability or ML prediction.
+Both are four-second, 16 kHz mono synthetic examples, not real emergency recordings or evaluation data. Choose a clip on the Detector page and select it for local analysis. If the deployment has no validated trained model, it uses the experimental tone-sweep fallback; its score is not a probability or ML prediction.
 
 ## Train and install a model
 
 1. Download and extract the public [UrbanSound8K dataset](https://urbansounddataset.weebly.com/urbansound8k.html). Preserve its `audio/fold1` … `audio/fold10` folders and `metadata/UrbanSound8K.csv`. Review the dataset license/terms before redistribution.
-2. Use Python 3.10 or 3.11 in a supported environment (TensorFlow and TensorFlow.js converter compatibility varies by platform), then install:
+2. Use Python 3.10 or 3.11, then install the core training requirements:
 
    ```bash
    python -m pip install -r notebooks/requirements.txt
    ```
+
+   For direct TensorFlow.js conversion on Linux or macOS, also install `training/requirements-tfjs.txt`. The TensorFlow.js converter's TensorFlow Decision Forests dependency does not support native Windows.
 
 3. Download and extract UrbanSound8K locally. Set `SIRENSENSE_DATASET` to its root, then start Jupyter from this repository:
 
@@ -42,17 +44,19 @@ Both are four-second, 16 kHz mono synthetic examples, not real emergency recordi
    jupyter lab
    ```
 
-4. Run [notebook 01](notebooks/01_train_and_evaluate.ipynb). It trains a selected baseline, compact, or DS-CNN model, uses folds 1–8 / 9 / 10 for train / validation / final test, and exports validated TensorFlow.js weights under `model/exports/<architecture>/`. For a command-line run:
+4. Run [notebook 01](notebooks/01_train_and_evaluate.ipynb). Its default `all` mode extracts features once and trains the baseline, compact, and DS-CNN models using folds 1–8 / 9 / 10 for train / validation / final test. On Linux or macOS, with the converter installed, it exports validated TensorFlow.js weights under `model/exports/<architecture>/`. On Windows, it saves each trained `.h5` model and measured `metrics.json` without pretending browser exports succeeded:
 
    ```bash
-   python training/train.py --dataset /path/to/UrbanSound8K --architecture baseline_cnn
+   python training/train.py --dataset /path/to/UrbanSound8K --architecture all --skip-tfjs
    ```
 
-   Valid architecture names: `baseline_cnn`, `compact_cnn`, and `ds_cnn`. Set `--output` to choose another export folder. Each run records measured fold-10 metrics and registers its actual model only after `model.json` and every weight shard validate.
+   Upload the generated `model/exports/<architecture>/sirensense_<architecture>.h5` and `metrics.json` files to the repository. The Pages workflow converts and validates those Keras models on Linux, builds the deployment registry, and publishes the browser-ready model files. The dataset itself must stay local and must not be uploaded.
+
+   Valid architecture names: `baseline_cnn`, `compact_cnn`, `ds_cnn`, and `all`. For a single model, set `--output` to choose another export folder. Each model records measured fold-10 metrics and is registered only after `model.json` and every weight shard validate.
 
 5. Run [notebook 02](notebooks/02_quantization_benchmark.ipynb) for Float32, Float16, and representative-calibrated Full INT8 TFLite exports and held-out comparisons. Run [notebook 03](notebooks/03_architecture_and_threshold_optimization.ipynb) for validation-fold threshold selection and architecture-size/latency/recall comparisons. Fold 10 is reserved for final evaluation and must not be used to select architectures or thresholds.
 
-Training uses one deterministic one-second crop per clip. Labels are binary: UrbanSound8K `classID == 8` is siren; all other classes are not-siren. The browser and training script share the same 16 kHz mono, one-second, 64 × 64 log-mel feature contract. Training artifacts, exported models, and measured results are generated locally; the dataset is not included in this repository.
+Training uses one deterministic one-second crop per clip. Labels are binary: UrbanSound8K `classID == 8` is siren; all other classes are not-siren. The browser and training script share the same 16 kHz mono, one-second, 64 × 64 log-mel feature contract. Trained Keras weights and measured results may be published; the dataset is never included in the repository.
 
 The converter quantizes model weights; browser features and activations remain floating point. The target model size is below 2–5 MB but depends on converter output; inspect generated artifacts. Quantization alone is not evidence that the model is accurate or safe. Review precision, recall, false alarms, class balance, and performance on siren recordings not represented by this dataset before drawing conclusions. Training on UrbanSound8K does not establish real-world driving performance.
 
@@ -68,7 +72,7 @@ For TFLite exports, representative samples are taken from training folds 1–8 a
 python training/export_tflite.py --model model/exports/baseline_cnn/sirensense_baseline_cnn.h5 --dataset C:\datasets\UrbanSound8K --output model/tflite/baseline_cnn
 ```
 
-This exports Float32 and Float16 and attempts full-INT8 with integer input/output and representative calibration. Unsupported operators or conversion failures stop the command rather than registering a model. TFLite models are embedded-runtime artifacts; the browser Model Lab currently loads only validated TensorFlow.js models because this site does not include a TFLite Web runtime. No evaluation metrics are claimed until these commands are run with the dataset.
+This exports Float32 and Float16 and attempts full-INT8 with integer input/output and representative calibration. Unsupported operators or conversion failures stop the command rather than reporting a successful Full-INT8 artifact. A completed run writes `model/tflite/<architecture>/validation.json` with model bytes, tensor types/scales, fold-10 metrics and measured inference timing; tensor-arena bytes remain unavailable unless measured by an embedded runtime. TFLite models are embedded-runtime artifacts; the browser Model Lab currently loads only validated TensorFlow.js models because this site does not include a TFLite Web runtime.
 
 Without a trained `model.json`, the app runs an experimental tone-sweep signal-processing fallback so the microphone and audio-demo flows can be exercised without model setup. It is not a trained siren classifier, may miss sirens or trigger on other tonal sounds, and its displayed pattern score is not a probability. It must not be used for driving decisions. The UI clearly identifies this fallback; an installed trained model takes precedence and uses TensorFlow.js, loaded only when needed.
 
@@ -87,14 +91,15 @@ This repository is configured to publish through [`.github/workflows/deploy-page
 - `esp32/README.md`: embedded deployment requirements and hardware compatibility caveats.
 - `documentation/`: upgrade plan, model card, test report, and deployment instructions.
 
-The checked-in registry contains a disabled target catalog so the Model Lab and simulator show planned architectures and TFLite formats, but it contains no loadable model until real trained weights are exported. Model formats and performance remain unavailable until training/export runs successfully. No benchmark values or ESP32 measurements are fabricated. Three.js is not required: the 3D page uses a small Canvas-based 3D projection with touch-friendly controls and works without WebGL.
+The source registry contains a disabled target catalog so the Model Lab and simulator can show planned architectures and TFLite formats. When trained Keras weights and measured fold-10 results are uploaded, the Pages workflow converts them on Linux, validates every TensorFlow.js shard, and generates the live deployment registry; without those source artifacts, the targets remain unavailable. No benchmark values or ESP32 measurements are fabricated. Three.js is not required: the 3D page uses a small Canvas-based 3D projection with touch-friendly controls and works without WebGL.
 
 ## Browser implementation
 
 - `app.js`: microphone lifecycle, Web Audio capture, resampling, aligned log-mel features, TensorFlow.js inference, thresholding, visual and vibration alerts, demo-file decoding, theme/settings persistence.
 - `service-worker.js` and `manifest.json`: installable app shell and offline cache.
 - `about.html`: TinyML concepts, project workflow, accessibility context, engineering details, and limitations.
-- `training/train.py`: dataset loading, shared feature extraction, baseline/compact/DS-CNN training, held-out evaluation, and TensorFlow.js conversion.
+- `training/train.py`: dataset loading, shared feature extraction, baseline/compact/DS-CNN training, and held-out evaluation.
+- `training/export_tfjs_models.py`: validates and converts saved Keras models during the Linux Pages build, then generates the deployment registry from measured metrics.
 - `notebooks/`: real-data training, TFLite quantization, and validation-guided architecture/threshold optimization notebooks.
 
 The inference loop analyzes one-second windows every 500 ms. Two consecutive above-threshold predictions trigger the alert; browser and device performance affect latency. Vibration requires browser/device support and may be unavailable in some iOS browser contexts. This project uses the Web Audio `ScriptProcessorNode` for broad browser compatibility; a production implementation should test current platform support and consider an AudioWorklet.
