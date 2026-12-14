@@ -378,7 +378,7 @@
       });
       if (unavailable.length) {
         var group = document.createElement('optgroup');
-        group.label = 'Unavailable targets · not trained/exported';
+        group.label = 'Unavailable targets · not browser-loadable here';
         unavailable.forEach(function (item) {
           var option = document.createElement('option');
           option.value = item.id;
