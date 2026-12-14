@@ -1,0 +1,4 @@
+-r requirements.txt
+tensorflowjs==4.22.0
+tf-keras==2.15.0
+orbax-checkpoint<0.11

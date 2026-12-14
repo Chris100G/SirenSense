@@ -8,10 +8,20 @@ import random
 import time
 from pathlib import Path
 
+if __package__:
+    from .runtime import configure_tensorflow_dll_search_path
+else:
+    from runtime import configure_tensorflow_dll_search_path
+
+configure_tensorflow_dll_search_path()
+
 import numpy as np
 import tensorflow as tf
 
-from train import SEED, binary_metrics, extract_examples, read_metadata
+if __package__:
+    from .train import SEED, binary_metrics, extract_examples, read_metadata
+else:
+    from train import SEED, binary_metrics, extract_examples, read_metadata
 
 
 def main() -> None:

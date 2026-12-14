@@ -17,6 +17,13 @@ import sys
 import time
 from pathlib import Path
 
+if __package__:
+    from .runtime import configure_tensorflow_dll_search_path
+else:
+    from runtime import configure_tensorflow_dll_search_path
+
+configure_tensorflow_dll_search_path()
+
 import librosa
 import numpy as np
 import tensorflow as tf
@@ -241,7 +248,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True, help="Extracted UrbanSound8K root")
     parser.add_argument(
-        "--architecture", choices=("baseline_cnn", "compact_cnn", "ds_cnn"),
+        "--architecture", choices=("baseline_cnn", "compact_cnn", "ds_cnn", "all"),
         default="baseline_cnn", help="CNN architecture to train",
     )
     parser.add_argument(
@@ -250,9 +257,16 @@ def main() -> None:
     )
     parser.add_argument("--epochs", type=int, default=25)
     parser.add_argument("--batch-size", type=int, default=64)
+    parser.add_argument(
+        "--skip-tfjs", action="store_true",
+        help="Save Keras models and metrics without TensorFlow.js conversion",
+    )
     args = parser.parse_args()
     if args.epochs < 1 or args.batch_size < 1:
         parser.error("--epochs and --batch-size must be positive")
+    architectures = ("baseline_cnn", "compact_cnn", "ds_cnn") if args.architecture == "all" else (args.architecture,)
+    if args.output is not None and len(architectures) > 1:
+        parser.error("--output can only be used when training one architecture")
 
     random.seed(SEED)
     np.random.seed(SEED)
@@ -266,104 +280,114 @@ def main() -> None:
     if np.any(counts == 0):
         raise ValueError("Training folds must contain both siren and non-siren examples.")
     class_weight = {label: len(train_y) / (2.0 * int(count)) for label, count in enumerate(counts)}
-    model = build_model(args.architecture)
-    model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
-        loss="sparse_categorical_crossentropy",
-        metrics=[tf.keras.metrics.SparseCategoricalAccuracy(name="accuracy"),
-                 tf.keras.metrics.MeanMetricWrapper(siren_recall, name="siren_recall")],
-    )
-    model.fit(
-        train_x, train_y, validation_data=(val_x, val_y),
-        epochs=args.epochs, batch_size=args.batch_size, class_weight=class_weight,
-        callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)],
-        verbose=2,
-    )
-    print("Held-out fold 10 loss/accuracy:", model.evaluate(test_x, test_y, verbose=2))
-    test_probabilities = model.predict(test_x, batch_size=args.batch_size, verbose=0)
-    test_predictions = np.argmax(test_probabilities, axis=1).astype(np.int32)
-    test_metrics = binary_metrics(test_y, test_predictions)
-    test_rows = [row for row in rows if int(row["fold"]) == 10]
-    random.Random(SEED).shuffle(test_rows)
-    test_metrics["false_positive_files"] = [
-        test_rows[index]["slice_file_name"] for index in test_metrics["false_positive_indices"]
-    ]
-    test_metrics["false_negative_files"] = [
-        test_rows[index]["slice_file_name"] for index in test_metrics["false_negative_indices"]
-    ]
-    warmup_count = min(3, len(test_x))
-    model.predict(test_x[:warmup_count], verbose=0)
-    latency_count = min(100, len(test_x))
-    started = time.perf_counter()
-    model.predict(test_x[:latency_count], verbose=0)
-    test_metrics["latency_ms"] = float((time.perf_counter() - started) * 1000 / latency_count)
-    test_metrics["latency_environment"] = "Keras inference on the training host; browser latency varies by device."
-    test_metrics["evaluation_split"] = "UrbanSound8K fold 10 (held-out test)"
-    print("Held-out fold 10 report:", json.dumps(test_metrics, indent=2))
-
     project_root = Path(__file__).resolve().parents[1]
-    output = (args.output or project_root / "model" / "exports" / args.architecture).resolve()
-    try:
-        model_url = "./" + output.relative_to(project_root).as_posix() + "/model.json"
-    except ValueError as error:
-        raise ValueError("Choose --output inside the SirenSense repository so model paths work on GitHub Pages.") from error
-    output.mkdir(parents=True, exist_ok=True)
-    keras_path = output / f"sirensense_{args.architecture}.h5"
-    model.save(keras_path, include_optimizer=False)
-    converter = shutil.which("tensorflowjs_converter")
-    if converter is None:
-        raise RuntimeError(
-            "tensorflowjs_converter was not found. Install training/requirements.txt "
-            "in a compatible Python environment and retry."
-        )
-    command = [
-        converter, "--input_format=keras", "--output_format=tfjs_layers_model",
-        "--quantize_uint8", "--weight_shard_size_bytes=4194304",
-        str(keras_path), str(output),
-    ]
-    print("Exporting quantized TensorFlow.js model:", " ".join(command))
-    subprocess.run(command, check=True)
-    model_size_bytes = verify_tfjs_export(output)
-    registry_id = args.architecture.replace("_", "-") + "-tfjs"
     architecture_names = {
         "baseline_cnn": "Baseline CNN (two convolution blocks)",
         "compact_cnn": "Compact CNN (4/8 channels)",
         "ds_cnn": "DS-CNN (depthwise-separable convolutions)",
     }
-    registry = {
-        "schema_version": 1,
-        "models": [{
-            "id": registry_id,
-            "name": architecture_names[args.architecture] + " — TensorFlow.js",
-            "architecture": architecture_names[args.architecture],
-            "runtime": "tfjs_layers",
-            "url": model_url,
-            "validated": True,
-            "input_shape": [64, 64, 1],
-            "sample_rate": SAMPLE_RATE,
-            "window_duration_seconds": 1,
-            "feature_format": "log_mel_64x64_per_window_standardized",
-            "class_labels": ["not_siren", "siren"],
-            "quantization": "uint8 weight quantization; float32 browser activations",
-            "model_size_bytes": model_size_bytes,
-            "metrics": test_metrics,
-            "memory_description": "Browser heap and peak activation memory not measured; see exported model size only.",
-            "training_version": "UrbanSound8K fold 1-8 train, fold 9 validation, fold 10 held-out test"
-        }]
-    }
-    (output / "metrics.json").write_text(json.dumps(test_metrics, indent=2) + "\n", encoding="utf-8")
-    registry_path = project_root / "model" / "registry.json"
-    if registry_path.is_file():
-        existing_registry = json.loads(registry_path.read_text(encoding="utf-8"))
-        if not isinstance(existing_registry.get("models"), list):
-            raise ValueError(f"Existing model registry is invalid: {registry_path}")
-        if isinstance(existing_registry.get("catalog"), list):
-            registry["catalog"] = existing_registry["catalog"]
-        registry["models"] = [
-            item for item in existing_registry["models"] if item.get("id") != registry_id
-        ] + registry["models"]
-    registry_path.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
-    print(f"Model exported and artifact/shard structure validated: {output} ({model_size_bytes} bytes).")
+    converter = shutil.which("tensorflowjs_converter")
+    if converter is None and not args.skip_tfjs:
+        raise RuntimeError(
+            "tensorflowjs_converter was not found. Install training/requirements-tfjs.txt "
+            "in a supported Linux or macOS environment, or use --skip-tfjs to save "
+            "Keras models and metrics for later conversion."
+        )
+
+    for architecture in architectures:
+        print(f"Training {architecture} with the shared fold features.")
+        model = build_model(architecture)
+        model.compile(
+            optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
+            loss="sparse_categorical_crossentropy",
+            metrics=[tf.keras.metrics.SparseCategoricalAccuracy(name="accuracy"),
+                     tf.keras.metrics.MeanMetricWrapper(siren_recall, name="siren_recall")],
+        )
+        model.fit(
+            train_x, train_y, validation_data=(val_x, val_y),
+            epochs=args.epochs, batch_size=args.batch_size, class_weight=class_weight,
+            callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)],
+            verbose=2,
+        )
+        print("Held-out fold 10 loss/accuracy:", model.evaluate(test_x, test_y, verbose=2))
+        test_probabilities = model.predict(test_x, batch_size=args.batch_size, verbose=0)
+        test_predictions = np.argmax(test_probabilities, axis=1).astype(np.int32)
+        test_metrics = binary_metrics(test_y, test_predictions)
+        test_rows = [row for row in rows if int(row["fold"]) == 10]
+        random.Random(SEED).shuffle(test_rows)
+        test_metrics["false_positive_files"] = [
+            test_rows[index]["slice_file_name"] for index in test_metrics["false_positive_indices"]
+        ]
+        test_metrics["false_negative_files"] = [
+            test_rows[index]["slice_file_name"] for index in test_metrics["false_negative_indices"]
+        ]
+        warmup_count = min(3, len(test_x))
+        model.predict(test_x[:warmup_count], verbose=0)
+        latency_count = min(100, len(test_x))
+        started = time.perf_counter()
+        model.predict(test_x[:latency_count], verbose=0)
+        test_metrics["latency_ms"] = float((time.perf_counter() - started) * 1000 / latency_count)
+        test_metrics["latency_environment"] = "Keras inference on the training host; browser latency varies by device."
+        test_metrics["evaluation_split"] = "UrbanSound8K fold 10 (held-out test)"
+        print("Held-out fold 10 report:", json.dumps(test_metrics, indent=2))
+
+        output = (args.output or project_root / "model" / "exports" / architecture).resolve()
+        try:
+            model_url = "./" + output.relative_to(project_root).as_posix() + "/model.json"
+        except ValueError as error:
+            raise ValueError("Choose --output inside the SirenSense repository so model paths work on GitHub Pages.") from error
+        output.mkdir(parents=True, exist_ok=True)
+        keras_path = output / f"sirensense_{architecture}.h5"
+        model.save(keras_path, include_optimizer=False)
+        (output / "metrics.json").write_text(json.dumps(test_metrics, indent=2) + "\n", encoding="utf-8")
+        if args.skip_tfjs:
+            print(f"Saved trained Keras model and fold-10 metrics for later conversion: {output}")
+        else:
+            command = [
+                converter, "--input_format=keras", "--output_format=tfjs_layers_model",
+                "--quantize_uint8", "--weight_shard_size_bytes=4194304",
+                str(keras_path), str(output),
+            ]
+            print("Exporting quantized TensorFlow.js model:", " ".join(command))
+            subprocess.run(command, check=True)
+            model_size_bytes = verify_tfjs_export(output)
+            registry_id = architecture.replace("_", "-") + "-tfjs"
+            registry = {
+                "schema_version": 1,
+                "models": [{
+                    "id": registry_id,
+                    "name": architecture_names[architecture] + " — TensorFlow.js",
+                    "architecture": architecture_names[architecture],
+                    "runtime": "tfjs_layers",
+                    "url": model_url,
+                    "validated": True,
+                    "input_shape": [64, 64, 1],
+                    "sample_rate": SAMPLE_RATE,
+                    "window_duration_seconds": 1,
+                    "feature_format": "log_mel_64x64_per_window_standardized",
+                    "class_labels": ["not_siren", "siren"],
+                    "quantization": "uint8 weight quantization; float32 browser activations",
+                    "model_size_bytes": model_size_bytes,
+                    "metrics": test_metrics,
+                    "memory_description": "Browser heap and peak activation memory not measured; see exported model size only.",
+                    "training_version": "UrbanSound8K fold 1-8 train, fold 9 validation, fold 10 held-out test"
+                }]
+            }
+            registry_path = project_root / "model" / "registry.json"
+            if registry_path.is_file():
+                existing_registry = json.loads(registry_path.read_text(encoding="utf-8"))
+                if not isinstance(existing_registry.get("models"), list):
+                    raise ValueError(f"Existing model registry is invalid: {registry_path}")
+                if isinstance(existing_registry.get("catalog"), list):
+                    registry["catalog"] = existing_registry["catalog"]
+                registry["models"] = [
+                    item for item in existing_registry["models"] if item.get("id") != registry_id
+                ] + registry["models"]
+            registry_path.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+            print(f"Model exported and artifact/shard structure validated: {output} ({model_size_bytes} bytes).")
+        del model
+        tf.keras.backend.clear_session()
+
     print("Check recall and false-positive rates under realistic noise before any safety-related use.")
 
 
