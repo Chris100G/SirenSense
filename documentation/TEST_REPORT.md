@@ -11,6 +11,8 @@
 | Model Lab switching | Selecting and loading a compatible model updates the saved active model and comparison choices | Mock TensorFlow.js registry loaded the selected test model; active ID persisted and comparison was enabled; no page errors | PASS | Mock fixtures only; does not verify real model artifacts or predictions |
 | Responsive mobile viewport | 390 px-wide viewport has no horizontal overflow and keeps the simulator canvas usable | Document width was 375 px; canvas width was about 302 px; stage controls worked | PASS | Playwright viewport emulation; physical-device/touch validation remains pending |
 | Shared model runtime test | Filter incompatible/unavailable registry entries, load matching shapes, infer, and dispose tensors | Focused Node test added; not executed locally | NOT RUN | Node is unavailable in this environment; GitHub Actions runs this test on a push |
+| GitHub Actions validation and deployment | Static and runtime tests pass; Pages artifact deploys | Both Node test scripts passed and the deploy job completed successfully | PASS | Run 16, commit `9bd1aa4` |
+| Live Pages smoke test | Detector, Model Lab, simulator, and sample clips load from the published site | All pages rendered; both WAVs returned HTTP 200 and processed locally; registry returned HTTP 200 with zero models; 390 px viewport had no horizontal overflow | PASS | No JS page errors. Missing `model/model.json` returns 404 by design because no trained weights are installed; the detector falls back to experimental signal processing |
 
 These checks do not claim a trained model, microphone capture, TFLite, or ESP32 performance.
 
