@@ -26,7 +26,8 @@ assert(index.includes('lab.html'), 'Model Laboratory navigation missing');
 assert(index.includes('simulator.html'), 'Simulator navigation missing');
 assert(index.includes('model-runtime.js'), 'Shared model runtime is not loaded by the detector');
 assert(app.includes('16000') && app.includes('WINDOW_SAMPLES'), '16 kHz feature contract missing');
-assert(app.includes('[not-siren, siren]') || app.includes('[not_siren, siren]') || app.includes('not-siren'), 'Binary class order documentation missing');
+assert(runtime.includes("item.class_labels[1] === 'siren'") && app.includes('values[1]'),
+  'Siren class order must be validated and consumed at index one');
 assert(runtime.includes('loadModel: loadModel') && runtime.includes('predict: predict'), 'Runtime must load and infer with real models');
 assert(lab.includes('sirensense-active-model') && lab.includes('Compare same audio'), 'Model Lab must persist and compare actual model selection');
 assert(simulator.includes('canvas.addEventListener(\'pointermove\'') && simulator.includes('sim-next'), '3D workflow must support camera rotation and guided steps');
