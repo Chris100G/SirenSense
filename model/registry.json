@@ -9,7 +9,7 @@
       "format": "uint8 weight quantization; float32 browser activations",
       "target": "browser",
       "available": false,
-      "reason": "No trained weights are installed. Train with notebooks/01_train_and_evaluate.ipynb."
+      "reason": "Trained Keras weights are published; the Pages workflow converts them to a browser model."
     },
     {
       "id": "compact-cnn-tfjs",
@@ -18,7 +18,7 @@
       "format": "uint8 weight quantization; float32 browser activations",
       "target": "browser",
       "available": false,
-      "reason": "No trained weights are installed. Train with notebooks/01_train_and_evaluate.ipynb."
+      "reason": "Trained Keras weights are published; the Pages workflow converts them to a browser model."
     },
     {
       "id": "ds-cnn-tfjs",
@@ -27,34 +27,34 @@
       "format": "uint8 weight quantization; float32 browser activations",
       "target": "browser",
       "available": false,
-      "reason": "No trained weights are installed. Train with notebooks/01_train_and_evaluate.ipynb."
+      "reason": "Trained Keras weights are published; the Pages workflow converts them to a browser model."
     },
     {
       "id": "tflite-float32",
       "name": "Float32 TFLite",
-      "architecture": "Depends on the trained source model",
+      "architecture": "Baseline CNN (two convolution blocks)",
       "format": "Float32 weights and activations",
       "target": "embedded",
       "available": false,
-      "reason": "No TFLite artifact exists; browser loading is not supported."
+      "reason": "Exported at model/tflite/baseline_cnn/float32.tflite for embedded runtimes; not loadable here because no TFLite Web runtime is included."
     },
     {
       "id": "tflite-float16",
       "name": "Float16 TFLite",
-      "architecture": "Depends on the trained source model",
+      "architecture": "Baseline CNN (two convolution blocks)",
       "format": "Float16 weights; runtime support depends on hardware",
       "target": "embedded",
       "available": false,
-      "reason": "No TFLite artifact exists; browser loading is not supported."
+      "reason": "Exported at model/tflite/baseline_cnn/float16.tflite for embedded runtimes; not loadable here because no TFLite Web runtime is included."
     },
     {
       "id": "tflite-int8-full",
       "name": "Full INT8 TFLite",
-      "architecture": "Depends on the trained source model",
+      "architecture": "Baseline CNN (two convolution blocks)",
       "format": "Integer weights and activations with representative calibration",
       "target": "embedded",
       "available": false,
-      "reason": "No calibrated TFLite artifact exists; run notebook 02 after training."
+      "reason": "Fully calibrated INT8 artifact is exported at model/tflite/baseline_cnn/int8_full.tflite for embedded runtimes; not loadable here because no TFLite Web runtime is included."
     }
   ]
 }
