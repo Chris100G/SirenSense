@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import argparse
 import csv
+import json
 import math
 import random
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import librosa
@@ -45,6 +47,24 @@ def mel_bins() -> list[int]:
 
 
 MEL_FILTER_BINS = mel_bins()
+
+
+def resample_linear(samples: np.ndarray, input_rate: int) -> np.ndarray:
+    """Match the browser's linear-interpolation resampler."""
+    samples = np.asarray(samples, dtype=np.float32)
+    if input_rate == SAMPLE_RATE:
+        return samples
+    if input_rate < 1:
+        raise ValueError(f"Invalid source sample rate: {input_rate}")
+    if not len(samples):
+        return samples
+    ratio = input_rate / SAMPLE_RATE
+    output_length = int(len(samples) / ratio)
+    positions = np.arange(output_length, dtype=np.float64) * ratio
+    left = positions.astype(np.int64)
+    fraction = positions - left
+    right = np.minimum(left + 1, len(samples) - 1)
+    return (samples[left] * (1.0 - fraction) + samples[right] * fraction).astype(np.float32)
 
 
 def log_mel(samples: np.ndarray) -> np.ndarray:
@@ -94,7 +114,8 @@ def extract_examples(dataset: Path, rows: list[dict[str, str]], folds: set[int],
         path = dataset / "audio" / f"fold{row['fold']}" / row["slice_file_name"]
         if not path.is_file():
             raise FileNotFoundError(f"Audio file listed in metadata is missing: {path}")
-        audio, _ = librosa.load(path, sr=SAMPLE_RATE, mono=True)
+        audio, input_rate = librosa.load(path, sr=None, mono=True)
+        audio = resample_linear(audio, input_rate)
         if len(audio) > WINDOW:
             if name == "train":
                 # One deterministic random crop per recording keeps memory modest.
@@ -143,6 +164,54 @@ def siren_recall(y_true, y_pred):
     return tf.math.divide_no_nan(true_positives, actual_positives)
 
 
+def binary_metrics(labels: np.ndarray, predictions: np.ndarray) -> dict:
+    tn = int(np.sum((labels == 0) & (predictions == 0)))
+    fp = int(np.sum((labels == 0) & (predictions == 1)))
+    fn = int(np.sum((labels == 1) & (predictions == 0)))
+    tp = int(np.sum((labels == 1) & (predictions == 1)))
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    negative_precision = tn / (tn + fn) if tn + fn else 0.0
+    negative_recall = tn / (tn + fp) if tn + fp else 0.0
+    negative_f1 = (
+        2 * negative_precision * negative_recall / (negative_precision + negative_recall)
+        if negative_precision + negative_recall else 0.0
+    )
+    return {
+        "accuracy": float((tp + tn) / max(1, len(labels))),
+        "siren_precision": float(precision),
+        "siren_recall": float(recall),
+        "siren_f1": float(f1),
+        "macro_f1": float((f1 + negative_f1) / 2),
+        "confusion_matrix": [[tn, fp], [fn, tp]],
+        "classification_report": {
+            "not_siren": {"precision": negative_precision, "recall": negative_recall, "f1": negative_f1, "support": tn + fp},
+            "siren": {"precision": precision, "recall": recall, "f1": f1, "support": fn + tp},
+        },
+        "false_positive_indices": np.flatnonzero((labels == 0) & (predictions == 1)).astype(int).tolist(),
+        "false_negative_indices": np.flatnonzero((labels == 1) & (predictions == 0)).astype(int).tolist(),
+    }
+
+
+def verify_tfjs_export(output: Path) -> int:
+    model_json = output / "model.json"
+    if not model_json.is_file():
+        raise FileNotFoundError(f"TensorFlow.js converter did not create {model_json}")
+    with model_json.open(encoding="utf-8") as file:
+        specification = json.load(file)
+    if not specification.get("modelTopology") or not specification.get("weightsManifest"):
+        raise ValueError("Exported model.json is missing model topology or weight manifest.")
+    total_size = model_json.stat().st_size
+    for group in specification["weightsManifest"]:
+        for shard in group.get("paths", []):
+            shard_path = output / shard
+            if not shard_path.is_file():
+                raise FileNotFoundError(f"TensorFlow.js weight shard is missing: {shard_path}")
+            total_size += shard_path.stat().st_size
+    return total_size
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, required=True, help="Extracted UrbanSound8K root")
@@ -178,9 +247,34 @@ def main() -> None:
         callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)],
         verbose=2,
     )
-    print("Held-out fold 10 metrics:", model.evaluate(test_x, test_y, verbose=2))
+    print("Held-out fold 10 loss/accuracy:", model.evaluate(test_x, test_y, verbose=2))
+    test_probabilities = model.predict(test_x, batch_size=args.batch_size, verbose=0)
+    test_predictions = np.argmax(test_probabilities, axis=1).astype(np.int32)
+    test_metrics = binary_metrics(test_y, test_predictions)
+    test_rows = [row for row in rows if int(row["fold"]) == 10]
+    random.Random(SEED).shuffle(test_rows)
+    test_metrics["false_positive_files"] = [
+        test_rows[index]["slice_file_name"] for index in test_metrics["false_positive_indices"]
+    ]
+    test_metrics["false_negative_files"] = [
+        test_rows[index]["slice_file_name"] for index in test_metrics["false_negative_indices"]
+    ]
+    warmup_count = min(3, len(test_x))
+    model.predict(test_x[:warmup_count], verbose=0)
+    latency_count = min(100, len(test_x))
+    started = time.perf_counter()
+    model.predict(test_x[:latency_count], verbose=0)
+    test_metrics["latency_ms"] = float((time.perf_counter() - started) * 1000 / latency_count)
+    test_metrics["latency_environment"] = "Keras inference on the training host; browser latency varies by device."
+    test_metrics["evaluation_split"] = "UrbanSound8K fold 10 (held-out test)"
+    print("Held-out fold 10 report:", json.dumps(test_metrics, indent=2))
 
     output = args.output.resolve()
+    project_root = Path(__file__).resolve().parents[1]
+    try:
+        model_url = "./" + output.relative_to(project_root).as_posix() + "/model.json"
+    except ValueError as error:
+        raise ValueError("Choose --output inside the SirenSense repository so model paths work on GitHub Pages.") from error
     output.mkdir(parents=True, exist_ok=True)
     keras_path = output / "sirensense.h5"
     model.save(keras_path, include_optimizer=False)
@@ -197,7 +291,39 @@ def main() -> None:
     ]
     print("Exporting quantized TensorFlow.js model:", " ".join(command))
     subprocess.run(command, check=True)
-    print(f"Model exported to {output}. Review model.json and weight shards before deployment.")
+    model_size_bytes = verify_tfjs_export(output)
+    registry = {
+        "schema_version": 1,
+        "models": [{
+            "id": "baseline-cnn-tfjs",
+            "name": "Baseline CNN — TensorFlow.js",
+            "architecture": "Compact 2-block CNN",
+            "runtime": "tfjs_layers",
+            "url": model_url,
+            "validated": True,
+            "input_shape": [64, 64, 1],
+            "sample_rate": SAMPLE_RATE,
+            "window_duration_seconds": 1,
+            "feature_format": "log_mel_64x64_per_window_standardized",
+            "class_labels": ["not_siren", "siren"],
+            "quantization": "uint8 weight quantization; float32 browser activations",
+            "model_size_bytes": model_size_bytes,
+            "metrics": test_metrics,
+            "memory_description": "Browser heap and peak activation memory not measured; see exported model size only.",
+            "training_version": "UrbanSound8K fold 1-8 train, fold 9 validation, fold 10 held-out test"
+        }]
+    }
+    (output / "metrics.json").write_text(json.dumps(test_metrics, indent=2) + "\n", encoding="utf-8")
+    registry_path = project_root / "model" / "registry.json"
+    if registry_path.is_file():
+        existing_registry = json.loads(registry_path.read_text(encoding="utf-8"))
+        if not isinstance(existing_registry.get("models"), list):
+            raise ValueError(f"Existing model registry is invalid: {registry_path}")
+        registry["models"] = [
+            item for item in existing_registry["models"] if item.get("id") != "baseline-cnn-tfjs"
+        ] + registry["models"]
+    registry_path.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+    print(f"Model exported and artifact/shard structure validated: {output} ({model_size_bytes} bytes).")
     print("Check recall and false-positive rates under realistic noise before any safety-related use.")
 
 
