@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Validate static application
+        run: node tests/test_static_app.js && node tests/test_model_runtime.js
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload static site
