@@ -8,7 +8,9 @@ var root = path.resolve(__dirname, '..');
 var required = ['index.html', 'app.js', 'styles.css', 'manifest.json', 'service-worker.js',
   'lab.html', 'lab.js', 'model-runtime.js', 'simulator.html', 'simulator/simulator.js',
   'model/registry.json', 'documentation/UPGRADE_PLAN.md',
-  'samples/synthetic-siren-like-sweep.wav', 'samples/synthetic-ambient-noise.wav'];
+  'samples/synthetic-siren-like-sweep.wav', 'samples/synthetic-ambient-noise.wav',
+  'notebooks/01_train_and_evaluate.ipynb', 'notebooks/02_quantization_benchmark.ipynb',
+  'notebooks/03_architecture_and_threshold_optimization.ipynb', 'notebooks/requirements.txt'];
 
 required.forEach(function (file) {
   assert(fs.existsSync(path.join(root, file)), 'Missing required file: ' + file);
@@ -20,6 +22,7 @@ var runtime = fs.readFileSync(path.join(root, 'model-runtime.js'), 'utf8');
 var lab = fs.readFileSync(path.join(root, 'lab.js'), 'utf8');
 var simulator = fs.readFileSync(path.join(root, 'simulator/simulator.js'), 'utf8');
 var worker = fs.readFileSync(path.join(root, 'service-worker.js'), 'utf8');
+var training = fs.readFileSync(path.join(root, 'training/train.py'), 'utf8');
 var registry = JSON.parse(fs.readFileSync(path.join(root, 'model/registry.json'), 'utf8'));
 
 assert(index.includes('lab.html'), 'Model Laboratory navigation missing');
@@ -33,9 +36,16 @@ assert(lab.includes('sirensense-active-model') && lab.includes('runtime.loadMode
   'Model Lab must persist the active model and load a second model for comparison');
 assert(simulator.includes('canvas.addEventListener(\'pointermove\'') && simulator.includes('sim-next'), '3D workflow must support camera rotation and guided steps');
 assert(simulator.includes('ACTUAL BROWSER INFERENCE'), 'Simulator must distinguish real inference from simulation');
-assert(worker.includes('sirensense-v2-2026-12-14-r3'), 'Updated app-shell cache version missing');
+assert(worker.includes('sirensense-v2-2026-12-14-r4'), 'Updated app-shell cache version missing');
 assert(Array.isArray(registry.models), 'Model registry has invalid models field');
+assert(Array.isArray(registry.catalog) && registry.catalog.length >= 6, 'Unavailable model target catalog missing');
+assert(training.includes('def build_model(architecture') && training.includes('"ds_cnn"'),
+  'Trainable architecture variants are missing');
 assert(index.includes('samples/synthetic-siren-like-sweep.wav') &&
   index.includes('samples/synthetic-ambient-noise.wav'), 'Downloadable sample audio links missing');
+assert(lab.includes('model-catalog') && lab.includes('No trained browser model is installed'),
+  'Model Lab must explain unavailable targets without presenting them as loadable');
+assert(simulator.includes('runtime.getCatalog()') && simulator.includes('Unavailable targets'),
+  'Simulator must show unavailable model choices transparently');
 
 console.log('PASS static application: ' + required.length + ' required files and core contracts found');

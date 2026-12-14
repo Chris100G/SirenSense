@@ -49,7 +49,8 @@ var registry = {
     Object.assign({}, valid, { id: 'tflite', runtime: 'tflite' }),
     Object.assign({}, valid, { id: 'wrong-input', input_shape: [32, 32, 1] }),
     Object.assign({}, valid, { id: 'missing-shard', url: './missing/model.json' })
-  ]
+  ],
+  catalog: [{ id: 'future', name: 'Future model', available: false, reason: 'Not trained yet.' }]
 };
 var windowObject = {
   SirenSenseAudio: {
@@ -91,6 +92,9 @@ async function main() {
   var runtime = windowObject.SirenSenseModelRuntime;
   var models = await runtime.getAvailableModels();
   assert.deepStrictEqual(Array.from(models, function (item) { return item.id; }), ['baseline']);
+  var catalog = await runtime.getCatalog();
+  assert.strictEqual(catalog.length, 1, 'Unavailable model targets should be available to the UI catalog');
+  assert.strictEqual(catalog[0].id, 'future');
   await assert.rejects(runtime.loadModel('tflite'), /not a validated TensorFlow.js export/);
   var loaded = await runtime.loadModel('baseline');
   var reused = await runtime.loadModel('baseline');
