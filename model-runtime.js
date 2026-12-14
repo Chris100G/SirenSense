@@ -52,6 +52,16 @@
     return checks.filter(Boolean);
   }
 
+  async function getCatalog() {
+    var registry = await getRegistry();
+    if (registry.catalog === undefined) return [];
+    if (!Array.isArray(registry.catalog)) throw new Error('Model catalog format is invalid.');
+    return registry.catalog.filter(function (item) {
+      return item && item.available === false && typeof item.id === 'string' &&
+        typeof item.name === 'string' && typeof item.reason === 'string';
+    });
+  }
+
   async function loadModel(id) {
     if (loadedModels[id]) return loadedModels[id];
     var models = await getAvailableModels();
@@ -120,6 +130,7 @@
 
   window.SirenSenseModelRuntime = {
     getAvailableModels: getAvailableModels,
+    getCatalog: getCatalog,
     loadModel: loadModel,
     predict: predict
   };

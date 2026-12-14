@@ -4,6 +4,7 @@
   var runtime = window.SirenSenseModelRuntime;
   var audio = window.SirenSenseAudio;
   var models = [];
+  var catalog = [];
   var activeRecord = null;
   var select = document.getElementById('model-select');
   var compareSelect = document.getElementById('compare-select');
@@ -34,7 +35,7 @@
   function renderDetails(item) {
     details.textContent = '';
     if (!item) {
-      details.textContent = 'Select a model to view its metadata.';
+      details.textContent = 'No trained browser model is currently installed.';
       return;
     }
     var metrics = item.metrics || {};
@@ -68,12 +69,32 @@
   function renderTable() {
     table.textContent = '';
     if (!models.length) {
-      var empty = document.createElement('tr');
-      var cell = document.createElement('td');
-      cell.colSpan = 7;
-      cell.textContent = 'No validated TensorFlow.js model artifacts are installed.';
-      empty.appendChild(cell);
-      table.appendChild(empty);
+      if (!catalog.length) {
+        var empty = document.createElement('tr');
+        var cell = document.createElement('td');
+        cell.colSpan = 7;
+        cell.textContent = 'No validated TensorFlow.js model artifacts or model targets are registered.';
+        empty.appendChild(cell);
+        table.appendChild(empty);
+        return;
+      }
+      catalog.forEach(function (item) {
+        var row = document.createElement('tr');
+        [
+          item.name + ' (unavailable)',
+          item.architecture || 'Not recorded',
+          item.format || 'Not recorded',
+          'Not exported',
+          'Not measured',
+          'Not measured',
+          'Not measured'
+        ].forEach(function (text) {
+          var cell = document.createElement('td');
+          cell.textContent = text;
+          row.appendChild(cell);
+        });
+        table.appendChild(row);
+      });
       return;
     }
     models.forEach(function (item) {
@@ -98,20 +119,74 @@
 
   function populateSelect(target, includeCurrent) {
     target.textContent = '';
-    models.forEach(function (item) {
-      var option = document.createElement('option');
-      option.value = item.id;
-      option.textContent = item.name;
-      target.appendChild(option);
-    });
     if (!models.length) {
-      var empty = document.createElement('option');
-      empty.textContent = 'No loadable model exported';
-      target.appendChild(empty);
-    } else if (includeCurrent && models.length > 1) {
-      target.value = models.find(function (item) { return item.id !== select.value; }).id;
+      var placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.disabled = true;
+      placeholder.selected = true;
+      placeholder.textContent = 'No loadable model exported — targets below are unavailable';
+      target.appendChild(placeholder);
+      var browserTargets = catalog.filter(function (item) { return item.target === 'browser'; });
+      if (browserTargets.length) {
+        var group = document.createElement('optgroup');
+        group.label = 'Browser models · not trained/exported';
+        browserTargets.forEach(function (item) {
+          var option = document.createElement('option');
+          option.value = item.id;
+          option.disabled = true;
+          option.textContent = item.name + ' — unavailable';
+          option.title = item.reason;
+          group.appendChild(option);
+        });
+        target.appendChild(group);
+      }
+    } else {
+      models.forEach(function (item) {
+        var option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = item.name;
+        target.appendChild(option);
+      });
+      if (includeCurrent && models.length > 1) {
+        target.value = models.find(function (item) { return item.id !== select.value; }).id;
+      }
     }
-    target.disabled = models.length === 0;
+    target.disabled = false;
+  }
+
+  function renderCatalog() {
+    var container = document.getElementById('model-catalog');
+    container.textContent = '';
+    var unavailable = catalog.filter(function (item) {
+      return !models.some(function (model) { return model.id === item.id; });
+    });
+    if (!unavailable.length) return;
+
+    var heading = document.createElement('h3');
+    heading.textContent = 'Model targets';
+    var note = document.createElement('p');
+    note.textContent = 'Unavailable targets are shown for planning only; they cannot be loaded until their real artifacts are trained and exported.';
+    container.appendChild(heading);
+    container.appendChild(note);
+    var list = document.createElement('div');
+    list.className = 'model-catalog-list';
+    unavailable.forEach(function (item) {
+      var card = document.createElement('article');
+      var title = document.createElement('h4');
+      var architecture = document.createElement('p');
+      var format = document.createElement('p');
+      var reason = document.createElement('p');
+      title.textContent = item.name + ' · unavailable';
+      architecture.textContent = 'Architecture: ' + (item.architecture || 'Not recorded');
+      format.textContent = 'Format: ' + (item.format || 'Not recorded');
+      reason.textContent = item.reason;
+      card.appendChild(title);
+      card.appendChild(architecture);
+      card.appendChild(format);
+      card.appendChild(reason);
+      list.appendChild(card);
+    });
+    container.appendChild(list);
   }
 
   async function loadSelectedModel() {
@@ -226,11 +301,13 @@
   async function initialize() {
     try {
       models = await runtime.getAvailableModels();
+      catalog = await runtime.getCatalog();
       renderTable();
       populateSelect(select, false);
       populateSelect(compareSelect, true);
+      renderCatalog();
       if (!models.length) {
-        status.textContent = 'No loadable browser models are registered. Train and export a model to populate model/registry.json.';
+        status.textContent = 'No trained browser model is installed. The disabled targets below are not loadable; use the training notebooks with UrbanSound8K to create real weights.';
         renderDetails(null);
         return;
       }
