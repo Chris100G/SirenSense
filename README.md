@@ -107,7 +107,7 @@ This repository is configured to publish through [`.github/workflows/deploy-page
 - `esp32/README.md`: embedded deployment requirements and hardware compatibility caveats.
 - `documentation/`: upgrade plan, model card, test report, and deployment instructions.
 
-The source registry contains a disabled target catalog so the Model Lab and simulator can show planned architectures and TFLite formats. When trained Keras weights and measured fold-10 results are uploaded, the Pages workflow converts them on Linux, validates every TensorFlow.js shard, and generates the live deployment registry; without those source artifacts, the targets remain unavailable. No benchmark values or ESP32 measurements are fabricated. Three.js is not required: the 3D page uses a small Canvas-based 3D projection with touch-friendly controls and works without WebGL.
+The Model Lab and simulator list only validated TensorFlow.js exports as loadable browser models. The baseline Float32, Float16, and fully calibrated INT8 TFLite artifacts are also published for embedded-runtime experiments, but are marked unavailable in-browser because this site does not include a TFLite Web runtime. The Pages workflow converts the trained Keras sources on Linux, validates every TensorFlow.js shard, and builds the deployment registry. No benchmark values or ESP32 measurements are fabricated. Three.js is not required: the 3D page uses a small Canvas-based 3D projection with touch-friendly controls and works without WebGL.
 
 ## Browser implementation
 

@@ -125,12 +125,12 @@
       placeholder.value = '';
       placeholder.disabled = true;
       placeholder.selected = true;
-      placeholder.textContent = 'No loadable model exported — targets below are unavailable';
+      placeholder.textContent = 'No validated browser model exported — targets below are unavailable';
       target.appendChild(placeholder);
       var browserTargets = catalog.filter(function (item) { return item.target === 'browser'; });
       if (browserTargets.length) {
         var group = document.createElement('optgroup');
-        group.label = 'Browser models · not trained/exported';
+        group.label = 'Browser models · no validated browser export';
         browserTargets.forEach(function (item) {
           var option = document.createElement('option');
           option.value = item.id;
@@ -166,7 +166,7 @@
     var heading = document.createElement('h3');
     heading.textContent = 'Model targets';
     var note = document.createElement('p');
-    note.textContent = 'Unavailable targets are shown for planning only; they cannot be loaded until their real artifacts are trained and exported.';
+    note.textContent = 'Unavailable targets are not selectable here. TFLite files are exported for embedded runtimes, but this browser has no TFLite Web runtime; only validated TensorFlow.js models can be loaded.';
     container.appendChild(heading);
     container.appendChild(note);
     var list = document.createElement('div');
@@ -320,7 +320,7 @@
       populateSelect(compareSelect, true);
       renderCatalog();
       if (!models.length) {
-        status.textContent = 'No trained browser model is installed. The disabled targets below are not loadable; use the training notebooks with UrbanSound8K to create real weights.';
+        status.textContent = 'No trained browser model is installed. Disabled targets are not loadable as TensorFlow.js models; check the Pages export or use the training notebooks to create weights.';
         renderDetails(null);
         return;
       }
