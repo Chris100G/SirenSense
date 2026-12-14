@@ -1,4 +1,60 @@
 {
   "schema_version": 1,
-  "models": []
+  "models": [],
+  "catalog": [
+    {
+      "id": "baseline-cnn-tfjs",
+      "name": "Baseline CNN · TensorFlow.js",
+      "architecture": "Two convolution blocks",
+      "format": "uint8 weight quantization; float32 browser activations",
+      "target": "browser",
+      "available": false,
+      "reason": "No trained weights are installed. Train with notebooks/01_train_and_evaluate.ipynb."
+    },
+    {
+      "id": "compact-cnn-tfjs",
+      "name": "Compact CNN · TensorFlow.js",
+      "architecture": "Strided 4/8-channel CNN",
+      "format": "uint8 weight quantization; float32 browser activations",
+      "target": "browser",
+      "available": false,
+      "reason": "No trained weights are installed. Train with notebooks/01_train_and_evaluate.ipynb."
+    },
+    {
+      "id": "ds-cnn-tfjs",
+      "name": "DS-CNN · TensorFlow.js",
+      "architecture": "Depthwise-separable CNN",
+      "format": "uint8 weight quantization; float32 browser activations",
+      "target": "browser",
+      "available": false,
+      "reason": "No trained weights are installed. Train with notebooks/01_train_and_evaluate.ipynb."
+    },
+    {
+      "id": "tflite-float32",
+      "name": "Float32 TFLite",
+      "architecture": "Depends on the trained source model",
+      "format": "Float32 weights and activations",
+      "target": "embedded",
+      "available": false,
+      "reason": "No TFLite artifact exists; browser loading is not supported."
+    },
+    {
+      "id": "tflite-float16",
+      "name": "Float16 TFLite",
+      "architecture": "Depends on the trained source model",
+      "format": "Float16 weights; runtime support depends on hardware",
+      "target": "embedded",
+      "available": false,
+      "reason": "No TFLite artifact exists; browser loading is not supported."
+    },
+    {
+      "id": "tflite-int8-full",
+      "name": "Full INT8 TFLite",
+      "architecture": "Depends on the trained source model",
+      "format": "Integer weights and activations with representative calibration",
+      "target": "embedded",
+      "available": false,
+      "reason": "No calibrated TFLite artifact exists; run notebook 02 after training."
+    }
+  ]
 }

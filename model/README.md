@@ -1,17 +1,18 @@
 # SirenSense model artifacts
 
-The checked-in `registry.json` intentionally contains no model records. No trained weights are included, so the TinyML Model Lab reports that no browser model is available instead of showing placeholders.
+The checked-in `registry.json` has no trained model records. Its `catalog` lists disabled target architectures/formats so the Model Lab and simulator can show what is not yet available without presenting placeholders as real models.
 
-Train the baseline CNN from UrbanSound8K at the repository root:
+Install the notebook and training dependencies, download/extract UrbanSound8K locally, then train one of the supported architectures:
 
 ```powershell
-python training/train.py --dataset C:\datasets\UrbanSound8K --output model
+python -m pip install -r notebooks/requirements.txt
+python training/train.py --dataset C:\datasets\UrbanSound8K --architecture baseline_cnn
 ```
 
-After training and TensorFlow.js conversion succeed, the script writes `model/model.json`, referenced weight shards, held-out `metrics.json`, and an entry in `registry.json`. The runtime validates required metadata, model input/output dimensions, and weight-shard availability before offering an entry.
+Supported architectures are `baseline_cnn`, `compact_cnn`, and `ds_cnn`. Outputs default to `model/exports/<architecture>/`; each run writes the Keras model, TensorFlow.js JSON/shards, fold-10 metrics, and a validated registry entry. The runtime validates metadata, model input/output dimensions, and weight-shard availability before offering an entry.
 
 The TensorFlow.js contract is 16 kHz mono, one-second windows, standardized 64 x 64 log-Mel features and output order `[not_siren, siren]`. The converter quantizes weights to uint8; browser activations remain float32. This is not full-INT8 inference.
 
-TFLite Float32, Float16 and representative-calibrated full-INT8 exports are separate embedded artifacts under `model/tflite/`. They are not selectable in the browser lab because this project does not ship a TFLite Web runtime. See the root README for export and evaluation commands.
+The notebooks in `notebooks/` cover held-out training/evaluation, Float32/Float16/full-INT8 TFLite conversion and comparison, plus threshold tuning on fold 9 followed by final fold-10 evaluation. TFLite artifacts are separate embedded outputs under `model/tflite/`; they are not loadable in the browser because this project does not ship a TFLite Web runtime.
 
 Without trained model files, the Detector may use its explicitly experimental signal-processing fallback. Its pattern score is not a probability or ML output and is not suitable for driving decisions.
