@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TinyML Model Lab - SirenSense</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/siren.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+  <script defer src="model-runtime.js"></script>
+  <script defer src="lab.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html"><img src="assets/siren.svg" width="38" height="38" alt=""><span>Siren<span class="brand-accent">Sense</span><small>MODEL LABORATORY</small></span></a>
+    <nav aria-label="Main navigation"><a class="nav-link" href="index.html">Detector</a><a class="nav-link active" href="lab.html" aria-current="page">TinyML Model Lab</a><a class="nav-link" href="simulator.html">3D Workflow</a><button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle theme">☼</button></nav>
+  </header>
+  <main class="about-shell">
+    <section class="about-hero">
+      <p class="eyebrow">REAL EXPORTED MODELS ONLY</p>
+      <h1>TinyML Model <span class="muted-heading">Lab.</span></h1>
+      <p class="lead">Load an available TensorFlow.js export, test it on a local audio clip, or compare two models on identical one-second windows. TFLite files are not browser-loadable here because no TFLite Web runtime is included.</p>
+    </section>
+    <section class="about-section">
+      <div class="lab-controls">
+        <div class="lab-toolbar">
+          <label for="model-select">Model to activate</label>
+          <select id="model-select" disabled><option>No exported model registered</option></select>
+          <button id="model-load" class="secondary-button" type="button" disabled>Load and switch</button>
+        </div>
+        <div class="lab-model-details" id="model-details" aria-live="polite"></div>
+        <div class="lab-toolbar">
+          <label for="lab-audio">Local audio file (processed in this browser)</label>
+          <input id="lab-audio" type="file" accept="audio/*" disabled>
+          <button id="model-test" class="secondary-button" type="button" disabled>Test active model</button>
+        </div>
+        <div class="lab-toolbar">
+          <label for="compare-select">Compare the active model with</label>
+          <select id="compare-select" disabled><option>No second model available</option></select>
+          <button id="model-compare" class="secondary-button" type="button" disabled>Compare same audio</button>
+        </div>
+        <div id="prediction-output" class="prediction-output" role="status" aria-live="polite">Choose a local audio file after loading an available model.</div>
+      </div>
+      <div id="model-status" class="prototype-notice">Checking the model registry…</div>
+    </section>
+    <section class="about-section">
+      <h2>Model comparison</h2>
+      <div class="table-scroll">
+        <table class="technical-table">
+          <thead><tr><th>Model</th><th>Architecture</th><th>Quantization</th><th>Size</th><th>Accuracy</th><th>Siren recall</th><th>Latency</th></tr></thead>
+          <tbody id="model-table"><tr><td colspan="7">No validated TensorFlow.js exports available.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

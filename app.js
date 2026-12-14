@@ -13,6 +13,7 @@
   var SIREN_FFT_SIZE = 1024;
   var SIREN_FRAME_HOP = 512;
   var model = null;
+  var activeModelMetadata = null;
   var detectorMode = 'signal';
   var tensorflowPromise = null;
   var audioContext = null;
@@ -28,6 +29,8 @@
   var audioBuffer = new Float32Array(0);
   var visualData = new Uint8Array(0);
   var alertActive = false;
+  var lastAlertAt = 0;
+  var ALERT_COOLDOWN_MS = 5000;
   var inferenceBusy = false;
   var settings = { threshold: 0.75, vibration: true, pattern: 'triple', intensity: false };
 
@@ -140,10 +143,30 @@
     return tensorflowPromise;
   }
   async function loadModel() {
+    var selectedModelError = null;
     try {
+      var selectedModelId = localStorage.getItem('sirensense-active-model');
+      if (selectedModelId && window.SirenSenseModelRuntime) {
+        try {
+          var selectedRecord = await window.SirenSenseModelRuntime.loadModel(selectedModelId);
+          model = selectedRecord.model;
+          activeModelMetadata = selectedRecord.metadata;
+          detectorMode = 'model';
+          $('confidence-label').textContent = 'SIREN CONFIDENCE';
+          setStatus('ready', 'Model ready');
+          setMessage('Active model: ' + activeModelMetadata.name + '. Audio is processed locally.');
+          listenButton.disabled = false;
+          return;
+        } catch (selectedError) {
+          selectedModelError = selectedError;
+          console.error('Selected SirenSense model could not be loaded; trying the legacy model path.', selectedError);
+        }
+      }
       var response = await fetch(MODEL_URL);
       if (!response.ok) {
-        enableSignalDetector('No trained model is installed. Using the experimental on-device tone-sweep detector instead; it is not ML and is not for safety decisions.');
+        enableSignalDetector(selectedModelError
+          ? 'Selected model failed to load (' + selectedModelError.message + ') and no bundled model is installed. Using the experimental signal-processing fallback; it is not ML and is not for safety decisions.'
+          : 'No trained model is installed. Using the experimental on-device tone-sweep detector instead; it is not ML and is not for safety decisions.');
         return;
       }
       var modelJson = await response.json();
@@ -153,14 +176,17 @@
       var tf = await loadTensorFlow();
       await tf.ready();
       model = await window.tf.loadLayersModel(MODEL_URL);
+      activeModelMetadata = null;
       detectorMode = 'model';
       $('confidence-label').textContent = 'SIREN CONFIDENCE';
       setStatus('ready', 'Model ready');
-      setMessage('On-device model loaded. Start listening to begin.');
+      setMessage(selectedModelError
+        ? 'The selected model failed to load; using the bundled baseline model instead. ' + selectedModelError.message
+        : 'On-device model loaded. Start listening to begin.');
       listenButton.disabled = false;
     } catch (error) {
       console.warn('SirenSense could not load the trained model; using its signal-analysis fallback.', error);
-      enableSignalDetector('The trained model could not be loaded. Using the experimental on-device tone-sweep detector; it is not ML and is not for safety decisions.');
+      enableSignalDetector('A selected or bundled trained model could not be loaded (' + error.message + '). Using the experimental on-device tone-sweep detector; it is not ML and is not for safety decisions.');
     }
   }
 
@@ -283,6 +309,12 @@
     for (var z = 0; z < raw.length; z++) raw[z] = (raw[z] - mean) / std;
     return raw;
   }
+
+  window.SirenSenseAudio = {
+    loadTensorFlow: loadTensorFlow,
+    resample: resample,
+    extractMel: extractMel
+  };
 
   function analyzeSirenPattern(samples) {
     if (samples.length < SAMPLE_RATE / 2) return 0;
@@ -461,7 +493,10 @@
   }
   function triggerAlert() {
     if (alertActive) return;
+    var now = Date.now();
+    if (now - lastAlertAt < ALERT_COOLDOWN_MS) return;
     alertActive = true;
+    lastAlertAt = now;
     alertBox.hidden = false;
     document.body.classList.toggle('high-intensity', settings.intensity);
     setStatus('alert', 'Siren detected');

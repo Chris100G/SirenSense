@@ -17,6 +17,15 @@ python -m http.server 8000
 
 Open `http://localhost:8000` and allow microphone permission. Listening and local audio-file analysis work immediately using an experimental tone-sweep signal-processing fallback. This fallback is not a trained classifier and is not reliable for driving. To use the intended TensorFlow.js ML pipeline, train and install model weights as described below. The PWA service worker is available on localhost and HTTPS. A static HTTPS host is required for installation and microphone access on deployed sites.
 
+## Sample audio
+
+The Detector page provides two downloadable WAV fixtures for trying its audio upload:
+
+- [Synthetic siren-like sweep](samples/synthetic-siren-like-sweep.wav)
+- [Synthetic ambient noise](samples/synthetic-ambient-noise.wav)
+
+Both are four-second, 16 kHz mono synthetic examples, not real emergency recordings or evaluation data. Choose a clip on the Detector page and select it for local analysis. The checked-in model registry is empty, so the current deployment uses the experimental tone-sweep fallback; its score is not a probability or ML prediction.
+
 ## Train and install a model
 
 1. Download and extract the public [UrbanSound8K dataset](https://urbansounddataset.weebly.com/urbansound8k.html). Preserve its `audio/fold1` … `audio/fold10` folders and `metadata/UrbanSound8K.csv`. Review the dataset license/terms before redistribution.
@@ -33,11 +42,25 @@ Open `http://localhost:8000` and allow microphone permission. Listening and loca
    ```
 
    On Windows, use a path such as `C:\datasets\UrbanSound8K`. Optional flags: `--epochs 25` and `--batch-size 64`.
-4. Confirm `model/model.json` and the referenced `.bin` shard(s) exist. The app expects the two-output softmax order `[not_siren, siren]`. Deploy these files with the app.
+4. The script checks `model.json` and all weight shards, records fold-10 accuracy, siren precision/recall/F1, macro F1, confusion matrix, false-positive/negative clip names and host-side inference latency in `model/metrics.json`, then registers the actual TensorFlow.js export in `model/registry.json`. Verify the generated model files before deployment.
 
 The architecture is a small two-block CNN. Training uses UrbanSound8K folds 1–8 for training, fold 9 for validation, and fold 10 for held-out evaluation. One deterministic 1-second crop per clip is used to limit memory. Labels are binary: UrbanSound8K `classID == 8` is siren; all other classes are not-siren. The browser and training script share the same 16 kHz mono, one-second, 64 × 64 log-mel feature contract.
 
 The converter quantizes model weights; browser features and activations remain floating point. The target model size is below 2–5 MB but depends on converter output; inspect generated artifacts. Quantization alone is not evidence that the model is accurate or safe. Review precision, recall, false alarms, class balance, and performance on siren recordings not represented by this dataset before drawing conclusions. Training on UrbanSound8K does not establish real-world driving performance.
+
+To re-evaluate a saved Keras model independently:
+
+```powershell
+python training/evaluate.py --model model/sirensense.h5 --dataset C:\datasets\UrbanSound8K
+```
+
+For TFLite exports, representative samples are taken from training folds 1–8 and held-out metrics from fold 10. This also reports input/output tensor types, quantization scale and zero point, model size, prediction comparison and inference timing. Full INT8 is only produced when calibration data is supplied:
+
+```powershell
+python training/export_tflite.py --model model/sirensense.h5 --dataset C:\datasets\UrbanSound8K --output model/tflite
+```
+
+This exports Float32 and Float16 and attempts full-INT8 with integer input/output and representative calibration. Unsupported operators or conversion failures stop the command rather than registering a model. TFLite models are embedded-runtime artifacts; the browser Model Lab currently loads only validated TensorFlow.js models because this site does not include a TFLite Web runtime. No evaluation metrics are claimed until these commands are run with the dataset.
 
 Without a trained `model.json`, the app runs an experimental tone-sweep signal-processing fallback so the microphone and audio-demo flows can be exercised without model setup. It is not a trained siren classifier, may miss sirens or trigger on other tonal sounds, and its displayed pattern score is not a probability. It must not be used for driving decisions. The UI clearly identifies this fallback; an installed trained model takes precedence and uses TensorFlow.js, loaded only when needed.
 
@@ -46,6 +69,17 @@ Without a trained `model.json`, the app runs an experimental tone-sweep signal-p
 Deploy the project folder as static files on GitHub Pages, Netlify, or another HTTPS static host. Preserve relative paths, including `model/` and `assets/`. There is no build step. The service worker caches the app shell; trained model files are cached as requested. The no-model signal-analysis fallback works offline after the shell has been cached. Trained-model inference also requires TensorFlow.js and its weights to have been cached successfully.
 
 This repository is configured to publish through [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) on every push to `main`. For a new repository, set its Pages source to **GitHub Actions**. The first deployment may take a few minutes. For Netlify, publish the project root with no build command. Verify microphone permission, install prompt, offline behavior, and model download on the deployed HTTPS origin.
+
+## Added V2 pages and tools
+
+- `lab.html`: TinyML Model Lab loads only registry entries with matching 16 kHz/64×64 preprocessing and available weight shards. It really loads and switches TensorFlow.js models, tests local audio and compares two models on identical windows. The chosen model is used by the Detector page on its next load.
+- `simulator.html`: interactive projected 3D ESP32-style digital twin, with drag rotation, zoom controls, selectable components, guided steps, automatic play/pause/restart, actual audio waveform/features when a local clip is analyzed, and actual browser prediction when a registered model is available. Board hardware, data-flow animation and ESP32 RAM/tensor-arena telemetry are simulated or explicitly unavailable; no physical board is required.
+- `training/evaluate.py`: held-out fold-10 Keras evaluation with confusion matrix, per-class report, false-positive/negative clip names and host latency.
+- `training/export_tflite.py`: Float32, Float16 and calibrated full-INT8 TFLite export; writes validation metadata and held-out metrics when a dataset is supplied.
+- `esp32/README.md`: embedded deployment requirements and hardware compatibility caveats.
+- `documentation/`: upgrade plan, model card, test report, and deployment instructions.
+
+The checked-in registry starts empty because no trained model weights are present. Model formats and performance remain unavailable until training/export runs successfully. No benchmark values or ESP32 measurements are fabricated. Three.js is not required: the 3D page uses a small Canvas-based 3D projection with touch-friendly controls and works without WebGL.
 
 ## Browser implementation
 

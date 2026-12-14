@@ -1,14 +1,21 @@
 'use strict';
 
-var CACHE_NAME = 'sirensense-v2';
+var CACHE_NAME = 'sirensense-v2-2026-12-14-r3';
 var APP_SHELL = [
   './',
   './index.html',
   './about.html',
   './styles.css',
   './app.js',
+  './model-runtime.js',
   './manifest.json',
-  './assets/siren.svg'
+  './lab.html',
+  './lab.js',
+  './simulator.html',
+  './simulator/simulator.js',
+  './assets/siren.svg',
+  './samples/synthetic-siren-like-sweep.wav',
+  './samples/synthetic-ambient-noise.wav'
 ];
 self.addEventListener('install', function (event) {
   event.waitUntil(caches.open(CACHE_NAME).then(function (cache) {
@@ -28,7 +35,22 @@ self.addEventListener('activate', function (event) {
 self.addEventListener('fetch', function (event) {
   if (event.request.method !== 'GET') return;
   var requestUrl = new URL(event.request.url);
-  if (requestUrl.origin !== self.location.origin) return;
+  if (requestUrl.origin !== self.location.origin) {
+    if (event.request.url === 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js') {
+      event.respondWith(caches.open(CACHE_NAME).then(function (cache) {
+        return cache.match(event.request).then(function (cached) {
+          if (cached) return cached;
+          return fetch(event.request).then(function (response) {
+            if (response && (response.ok || response.type === 'opaque')) {
+              cache.put(event.request, response.clone());
+            }
+            return response;
+          });
+        });
+      }));
+    }
+    return;
+  }
   event.respondWith(caches.match(event.request).then(function (cached) {
     if (cached) return cached;
     return fetch(event.request).then(function (response) {

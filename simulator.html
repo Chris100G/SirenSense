@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>3D TinyML Workflow - SirenSense</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/siren.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+  <script defer src="model-runtime.js"></script>
+  <script defer src="simulator/simulator.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html"><img src="assets/siren.svg" width="38" height="38" alt=""><span>Siren<span class="brand-accent">Sense</span><small>TINYML DIGITAL TWIN</small></span></a>
+    <nav aria-label="Main navigation"><a class="nav-link" href="index.html">Detector</a><a class="nav-link" href="lab.html">TinyML Model Lab</a><a class="nav-link active" href="simulator.html" aria-current="page">3D Workflow</a><button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle theme">☼</button></nav>
+  </header>
+  <main class="about-shell">
+    <section class="about-hero">
+      <p class="eyebrow">ESP32 DIGITAL TWIN — SOFTWARE SIMULATION, NOT PHYSICAL HARDWARE</p>
+      <h1>3D TinyML <span class="muted-heading">Workflow.</span></h1>
+      <p class="lead">Explore how sound moves from microphone to local inference and alert. Drag to rotate; use the wheel or touch to zoom. No ESP32 is connected.</p>
+    </section>
+    <section class="sim-grid">
+      <article class="board-card">
+        <canvas id="board-canvas" width="900" height="520" aria-label="Interactive three-dimensional ESP32 TinyML digital twin. Drag to rotate and click components for details."></canvas>
+        <p class="simulation-label">DIGITAL TWIN — SOFTWARE SIMULATION, NOT PHYSICAL ESP32 TELEMETRY</p>
+        <div class="board-actions">
+          <button id="sim-start" type="button">Play automatic</button>
+          <button id="sim-pause" type="button">Pause</button>
+          <button id="sim-next" type="button">Step</button>
+          <button id="sim-reset" type="button">Restart</button>
+          <button id="sim-zoom-out" type="button" aria-label="Zoom out">− Zoom</button>
+          <button id="sim-zoom-in" type="button" aria-label="Zoom in">+ Zoom</button>
+          <button id="sim-reset-view" type="button">Reset view</button>
+        </div>
+        <p class="sim-hint">Drag the board to rotate. Use the zoom controls. Select a component for an explanation.</p>
+      </article>
+      <aside class="stage-card">
+        <p class="eyebrow" id="stage-kicker">STAGE 1 OF 7</p>
+        <h2 id="stage-title">AUDIO INPUT</h2>
+        <p id="stage-description">The microphone icon receives a local audio window. No physical input is connected.</p>
+        <div class="stage-metrics" id="stage-metrics"></div>
+        <div class="sim-config">
+          <label for="sim-model">Model for this simulation</label>
+          <select id="sim-model"><option value="demo">Demonstration scenario (simulated)</option></select>
+          <label for="sim-audio">Optional audio file</label>
+          <input id="sim-audio" type="file" accept="audio/*">
+          <button id="sim-analyze" class="secondary-button" type="button" disabled>Run browser model on file</button>
+        </div>
+        <div id="sim-result" class="prediction-output" role="status" aria-live="polite">Demonstration mode: predictions and telemetry are simulated.</div>
+        <p id="component-info" class="component-info">Click a board component to inspect it.</p>
+      </aside>
+    </section>
+  </main>
+</body>
+</html>

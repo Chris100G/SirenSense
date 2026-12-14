@@ -10,6 +10,7 @@
   <link rel="icon" href="assets/siren.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <script defer src="app.js"></script>
+  <script defer src="model-runtime.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -19,6 +20,8 @@
     </a>
     <nav aria-label="Main navigation">
       <a class="nav-link active" href="index.html" aria-current="page">Detector</a>
+      <a class="nav-link" href="lab.html">Laboratory</a>
+      <a class="nav-link" href="simulator.html">Simulator</a>
       <a class="nav-link" href="about.html">How it works</a>
       <button class="icon-button" id="theme-toggle" type="button" aria-label="Switch to light theme" title="Toggle theme">☼</button>
     </nav>
@@ -89,6 +92,10 @@
         <p>Test local analysis with a short WAV or MP3 clip. A trained model is used when installed; otherwise the experimental tone-sweep fallback runs on this device.</p>
         <label class="upload-button" for="audio-file"><span aria-hidden="true">↑</span> Choose audio file</label>
         <input id="audio-file" type="file" accept="audio/wav,audio/mpeg,audio/mp3,audio/*">
+        <p class="helper-text demo-samples">Synthetic test clips (not real recordings):
+          <a href="samples/synthetic-siren-like-sweep.wav" download>Siren-like sweep</a> ·
+          <a href="samples/synthetic-ambient-noise.wav" download>Ambient noise</a>
+        </p>
         <p class="helper-text" id="demo-message">Audio is processed locally and is not uploaded.</p>
       </section>
     </div>
