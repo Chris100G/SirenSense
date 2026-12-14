@@ -18,9 +18,9 @@ import numpy as np
 import tensorflow as tf
 
 if __package__:
-    from .train import extract_examples, read_metadata
+    from .train import extract_examples, read_metadata, select_siren_threshold
 else:
-    from train import extract_examples, read_metadata
+    from train import extract_examples, read_metadata, select_siren_threshold
 
 
 def load_feature(path: Path) -> np.ndarray:
@@ -118,16 +118,27 @@ def binary_metrics(labels: np.ndarray, predictions: np.ndarray) -> dict:
     }
 
 
-def evaluate_file(path: Path, features: list[np.ndarray], labels: np.ndarray) -> dict:
+def evaluate_file(
+    path: Path,
+    features: list[np.ndarray],
+    labels: np.ndarray,
+    decision_threshold: float | None = None,
+    evaluation_source: str = "User-supplied held-out feature tensors",
+) -> dict:
     predictions = []
     latencies = []
     for feature in features:
         probabilities, latency_ms, _ = run_one(path, feature)
-        predictions.append(int(np.argmax(probabilities)))
+        prediction = (
+            int(probabilities[1] >= decision_threshold)
+            if decision_threshold is not None
+            else int(np.argmax(probabilities))
+        )
+        predictions.append(prediction)
         latencies.append(latency_ms)
     result = binary_metrics(labels, np.asarray(predictions, dtype=np.int32))
     result["mean_inference_latency_ms"] = float(np.mean(latencies))
-    result["evaluation_source"] = "User-supplied held-out feature tensors"
+    result["evaluation_source"] = evaluation_source
     return result
 
 
@@ -167,6 +178,7 @@ def main() -> None:
     calibration_samples = []
     evaluation_features = []
     evaluation_labels = None
+    decision_threshold = None
     generator = None
     if args.representative:
         generator, calibration_files = representative_dataset(args.representative)
@@ -185,11 +197,16 @@ def main() -> None:
             generator = dataset_generator
         test_x, evaluation_labels = extract_examples(args.dataset, rows, {10}, "test")
         evaluation_features = [sample[np.newaxis, ...] for sample in test_x]
+        evaluation_source = "UrbanSound8K fold 10 (held-out test)"
+        validation_x, validation_labels = extract_examples(args.dataset, rows, {9}, "validation")
+        validation_probabilities = model.predict(validation_x, verbose=0)
+        decision_threshold = select_siren_threshold(validation_labels, validation_probabilities[:, 1])
     elif args.evaluation:
         feature_paths = sorted(args.evaluation.glob("*.npy"))
         if not feature_paths:
             parser.error(f"No held-out .npy features found in {args.evaluation}")
         evaluation_features = [load_feature(path) for path in feature_paths]
+        evaluation_source = "User-supplied held-out feature tensors"
         evaluation_labels = np.load(args.labels).astype(np.int32).reshape(-1)
         if len(evaluation_features) != len(evaluation_labels):
             parser.error("Held-out feature count must equal label count.")
@@ -229,12 +246,20 @@ def main() -> None:
             if not tensor_details["input_scale"] or not tensor_details["output_scale"]:
                 raise ValueError("Full-INT8 model is missing input/output scale metadata.")
         if evaluation_features:
-            tensor_details["held_out_metrics"] = evaluate_file(path, evaluation_features, evaluation_labels)
+            tensor_details["held_out_metrics"] = evaluate_file(
+                path, evaluation_features, evaluation_labels, decision_threshold, evaluation_source
+            )
         records[name] = tensor_details
 
     report = {
         "model_source": str(args.model),
         "calibration_sample_count": len(calibration_samples),
+        "decision_threshold": decision_threshold,
+        "threshold_source": (
+            "F1 selected on UrbanSound8K validation fold 9"
+            if decision_threshold is not None
+            else "argmax; no validation split supplied"
+        ),
         "variants": records,
         "note": "Accuracy/precision/recall/F1 are reported only for held-out tensors or the requested UrbanSound8K fold 10."
     }

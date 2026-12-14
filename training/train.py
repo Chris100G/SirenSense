@@ -226,6 +226,22 @@ def binary_metrics(labels: np.ndarray, predictions: np.ndarray) -> dict:
     }
 
 
+def select_siren_threshold(labels: np.ndarray, siren_scores: np.ndarray) -> float:
+    if len(labels) != len(siren_scores) or not len(labels):
+        raise ValueError("Threshold selection requires matching, non-empty validation labels and scores.")
+    if not np.any(labels == 0) or not np.any(labels == 1):
+        raise ValueError("Validation folds must contain both siren and non-siren examples.")
+    best_threshold = 0.5
+    best_f1 = -1.0
+    for threshold in np.linspace(0.05, 0.95, 91):
+        predictions = (siren_scores >= threshold).astype(np.int32)
+        candidate_f1 = binary_metrics(labels, predictions)["siren_f1"]
+        if candidate_f1 > best_f1:
+            best_f1 = candidate_f1
+            best_threshold = float(threshold)
+    return best_threshold
+
+
 def verify_tfjs_export(output: Path) -> int:
     model_json = output / "model.json"
     if not model_json.is_file():
@@ -309,10 +325,14 @@ def main() -> None:
             callbacks=[tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)],
             verbose=2,
         )
-        print("Held-out fold 10 loss/accuracy:", model.evaluate(test_x, test_y, verbose=2))
+        print("Held-out fold 10 loss/accuracy at argmax:", model.evaluate(test_x, test_y, verbose=2))
+        validation_probabilities = model.predict(val_x, batch_size=args.batch_size, verbose=0)
+        decision_threshold = select_siren_threshold(val_y, validation_probabilities[:, 1])
+        print(f"Decision threshold selected on validation fold 9: {decision_threshold:.2f}")
         test_probabilities = model.predict(test_x, batch_size=args.batch_size, verbose=0)
-        test_predictions = np.argmax(test_probabilities, axis=1).astype(np.int32)
+        test_predictions = (test_probabilities[:, 1] >= decision_threshold).astype(np.int32)
         test_metrics = binary_metrics(test_y, test_predictions)
+        test_metrics["threshold_selected_on_validation_fold_9"] = decision_threshold
         test_rows = [row for row in rows if int(row["fold"]) == 10]
         random.Random(SEED).shuffle(test_rows)
         test_metrics["false_positive_files"] = [
@@ -366,6 +386,8 @@ def main() -> None:
                     "window_duration_seconds": 1,
                     "feature_format": "log_mel_64x64_per_window_standardized",
                     "class_labels": ["not_siren", "siren"],
+                    "decision_threshold": decision_threshold,
+                    "decision_threshold": decision_threshold,
                     "quantization": "uint8 weight quantization; float32 browser activations",
                     "model_size_bytes": model_size_bytes,
                     "metrics": test_metrics,

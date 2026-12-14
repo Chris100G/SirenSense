@@ -68,6 +68,13 @@ def main() -> None:
         subprocess.run(command, check=True, cwd=root)
         model_size_bytes = verify_tfjs_export(output)
         metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+        decision_threshold = metrics.get("threshold_selected_on_validation_fold_9")
+        if (
+            isinstance(decision_threshold, bool)
+            or not isinstance(decision_threshold, (int, float))
+            or not 0.0 <= decision_threshold <= 1.0
+        ):
+            raise ValueError(f"Validation-selected decision threshold is missing or invalid: {metrics_path}")
         records.append({
             "id": architecture.replace("_", "-") + "-tfjs",
             "name": architecture_name + " — TensorFlow.js",
@@ -80,6 +87,7 @@ def main() -> None:
             "window_duration_seconds": 1,
             "feature_format": "log_mel_64x64_per_window_standardized",
             "class_labels": ["not_siren", "siren"],
+            "decision_threshold": float(decision_threshold),
             "quantization": "uint8 weight quantization; float32 browser activations",
             "model_size_bytes": model_size_bytes,
             "metrics": metrics,

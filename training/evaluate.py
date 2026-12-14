@@ -19,9 +19,9 @@ import numpy as np
 import tensorflow as tf
 
 if __package__:
-    from .train import SEED, binary_metrics, extract_examples, read_metadata
+    from .train import SEED, binary_metrics, extract_examples, read_metadata, select_siren_threshold
 else:
-    from train import SEED, binary_metrics, extract_examples, read_metadata
+    from train import SEED, binary_metrics, extract_examples, read_metadata, select_siren_threshold
 
 
 def main() -> None:
@@ -34,11 +34,15 @@ def main() -> None:
         parser.error(f"Model does not exist: {args.model}")
 
     rows = read_metadata(args.dataset)
+    val_x, val_y = extract_examples(args.dataset, rows, {9}, "validation")
     test_x, test_y = extract_examples(args.dataset, rows, {10}, "test")
     model = tf.keras.models.load_model(args.model, compile=False)
+    val_probabilities = model.predict(val_x, verbose=0)
+    threshold = select_siren_threshold(val_y, val_probabilities[:, 1])
     probabilities = model.predict(test_x, verbose=0)
-    predictions = np.argmax(probabilities, axis=1).astype(np.int32)
+    predictions = (probabilities[:, 1] >= threshold).astype(np.int32)
     report = binary_metrics(test_y, predictions)
+    report["threshold_selected_on_validation_fold_9"] = threshold
     test_rows = [row for row in rows if int(row["fold"]) == 10]
     random.Random(SEED).shuffle(test_rows)
     report["false_positive_files"] = [
