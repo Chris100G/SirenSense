@@ -10,7 +10,7 @@
 | Sample audio upload | Both downloadable WAV fixtures decode and process locally | Synthetic siren-like sweep completed with a 90% fallback pattern score and demo alert; ambient noise completed with 66% and no alert on a fresh page | PASS | Playwright file upload; scores are fallback pattern scores, not probabilities or model metrics |
 | Model Lab switching | Selecting and loading a compatible model updates the saved active model and comparison choices | Mock TensorFlow.js registry loaded the selected test model; active ID persisted and comparison was enabled; no page errors | PASS | Mock fixtures only; does not verify real model artifacts or predictions |
 | Responsive mobile viewport | 390 px-wide viewport has no horizontal overflow and keeps the simulator canvas usable | Document width was 375 px; canvas width was about 302 px; stage controls worked | PASS | Playwright viewport emulation; physical-device/touch validation remains pending |
-| Shared model runtime test | Filter incompatible/unavailable registry entries, load matching shapes, infer, and dispose tensors | Focused Node test added; not executed locally | NOT RUN | Node is unavailable in this environment; GitHub Actions runs this test on a push |
+| Shared model runtime test | Filter incompatible/unavailable registry entries, load matching shapes, infer, and dispose tensors | Node test passed in GitHub Actions | PASS | Run 16, commit `9bd1aa4`; Node is unavailable locally |
 | GitHub Actions validation and deployment | Static and runtime tests pass; Pages artifact deploys | Both Node test scripts passed and the deploy job completed successfully | PASS | Run 16, commit `9bd1aa4` |
 | Live Pages smoke test | Detector, Model Lab, simulator, and sample clips load from the published site | All pages rendered; both WAVs returned HTTP 200 and processed locally; registry returned HTTP 200 with zero models; 390 px viewport had no horizontal overflow | PASS | No JS page errors. Missing `model/model.json` returns 404 by design because no trained weights are installed; the detector falls back to experimental signal processing |
 
@@ -23,14 +23,9 @@ These checks do not claim a trained model, microphone capture, TFLite, or ESP32 
 - Full-INT8 TFLite conversion: no trained model or representative calibration tensors are present.
 - TensorFlow.js inference: no `model/model.json` and weight shards are present.
 - Live microphone inference: browser/peripheral permission testing requires an interactive browser.
-- Audio-file upload: requires browser testing with actual WAV/MP3 recordings.
-- Offline PWA: requires a real HTTPS origin and browser DevTools.
-- Model training and real inference: UrbanSound8K and trained weights are not present.
-- TFLite conversion and held-out quantization comparison: no trained model or dataset is available.
-- Microphone and uploaded-audio model inference: no compatible trained browser model is registered.
-- Offline PWA through a served HTTPS/localhost origin: not verified.
+- Audio-file upload using real-world recordings: only synthetic sample clips were tested.
+- Offline PWA behavior/caching: not verified in an offline browser session.
 - Physical-device mobile layout and touch behavior: not verified; only a 390 px Playwright viewport was checked.
-- GitHub Pages live deployment: GitHub credentials/remote tooling are unavailable in this execution environment.
 
 ## Manual acceptance checklist
 
